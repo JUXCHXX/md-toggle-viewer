@@ -37,7 +37,7 @@
 2. Instálalo:
 
 ```bash
-code --install-extension md-toggle-viewer-0.4.0.vsix
+code --install-extension md-toggle-viewer-0.5.0.vsix
 ```
 
 O en VS Code: **Extensiones → `…` → Install from VSIX…**
@@ -50,7 +50,7 @@ O en VS Code: **Extensiones → `…` → Install from VSIX…**
 git clone https://github.com/JUXCHXX/md-toggle-viewer.git
 cd md-toggle-viewer
 npx --yes @vscode/vsce package
-code --install-extension md-toggle-viewer-0.4.0.vsix
+code --install-extension md-toggle-viewer-0.5.0.vsix
 ```
 
 > Requiere VS Code `1.90+`. La generación de video usa `MediaRecorder` del webview (Chromium integrado de VS Code).
@@ -92,7 +92,8 @@ code --install-extension md-toggle-viewer-0.4.0.vsix
 ## 🎬 Video de scroll
 
 <div align="center">
-<img src="docs/video-frame.jpg" alt="Frame de video" width="360" />
+<img src="docs/video-frame.jpg" alt="Frame de video con scroll y fondo" width="360" />
+<img src="docs/video-zoom.jpg" alt="Frame de video con zoom en el punto marcado" width="360" />
 </div>
 
 En el Estudio, pestaña **🎬 Video**:
@@ -104,9 +105,9 @@ En el Estudio, pestaña **🎬 Video**:
 - **Formato de salida**: MP4 (H.264) o WebM (VP9) según lo soporte tu VS Code.
 - **Fondo**: el mismo color, gradiente o imagen del estudio. En video, las imágenes de fondo tienen un leve efecto *Ken Burns*.
 - **Puntos de zoom**:
-  - Haz **clic sobre la vista previa** para colocar un punto de zoom (hasta 8).
-  - Ajusta la **intensidad** de cada uno entre `1.2×` y `2.6×`.
-  - El zoom entra, se mantiene y sale suavemente cuando el scroll llega a ese punto, centrado en la zona marcada.
+  - Haz **clic sobre la vista previa** y aparece un **círculo numerado justo en ese punto** (hasta 8).
+  - **Arrastra el círculo** para moverlo a otro sitio y ajusta su **intensidad** entre `1.2×` y `2.6×` en el panel izquierdo.
+  - El zoom se centra **exactamente en el punto marcado**: entra, se mantiene y sale suavemente cuando el scroll llega ahí.
 - El scroll usa una curva de suavizado (ease-in-out), así que empieza y termina despacio.
 - El video se graba en tiempo real: una duración de 12 s tarda ~12 s en generarse.
 - Se guarda como `<archivo>-scroll.mp4` o `<archivo>-scroll.webm`.

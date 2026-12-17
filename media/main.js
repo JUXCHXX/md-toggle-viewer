@@ -418,7 +418,7 @@
       '      </div>' +
       '      <div class="studio-group">' +
       '        <div class="studio-label">Puntos de zoom</div>' +
-      '        <div class="hint-box">Haz clic sobre la vista previa para a\u00F1adir un punto de zoom donde quieras. Ajusta la intensidad abajo.</div>' +
+      '        <div class="hint-box">Haz clic sobre la vista previa para colocar un c\u00EDrculo de zoom justo donde quieras. Arrastra el c\u00EDrculo para moverlo y ajusta su intensidad abajo.</div>' +
       '        <div class="zoom-list" id="zoom-list"></div>' +
       '        <div class="zoom-empty" id="zoom-empty">Sin puntos de zoom. El video solo har\u00E1 scroll.</div>' +
       '      </div>' +
@@ -862,26 +862,81 @@
     ui.studioSave.disabled = disabled || capturing;
   }
 
+  function zoomPointXY(p) {
+    const fx = p.fx !== undefined ? Number(p.fx) : 0.5;
+    const fy = p.fy !== undefined ? Number(p.fy) : Number(p.f) || 0;
+    return {
+      fx: Math.min(1, Math.max(0, fx)),
+      fy: Math.min(1, Math.max(0, fy))
+    };
+  }
+
   function attachZoomLayer(poster) {
     const layer = el('div', 'zoom-layer');
     poster.appendChild(layer);
     const winTop = 50;
+    const winLeft = 50;
     const winH = Math.max(1, poster.offsetHeight - 100);
+    const winW = Math.max(1, poster.offsetWidth - 100);
     const pts = state.settings.zoomPoints || [];
+    let dragged = false;
+
+    const place = (marker, p) => {
+      const { fx, fy } = zoomPointXY(p);
+      marker.style.left = winLeft + fx * winW + 'px';
+      marker.style.top = winTop + fy * winH + 'px';
+    };
 
     pts.forEach((p, i) => {
       const marker = el('div', 'zoom-marker' + (selectedZoom === i ? ' selected' : ''));
       marker.setAttribute('data-idx', String(i));
-      const f = Math.min(1, Math.max(0, Number(p.f) || 0));
-      marker.style.top = winTop + f * winH + 'px';
+      place(marker, p);
       marker.appendChild(el('span', 'zm-dot', String(i + 1)));
       marker.appendChild(el('span', 'zm-text', Number(p.zoom).toFixed(1) + '×'));
-      marker.addEventListener('mousedown', (e) => e.stopPropagation());
       marker.addEventListener('click', (e) => {
         e.stopPropagation();
+        if (dragged) {
+          dragged = false;
+          return;
+        }
         selectedZoom = i;
         refreshControls();
         rebuildPreview();
+      });
+      marker.addEventListener('mousedown', (e) => {
+        if (e.button !== 0) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const bounds = poster.getBoundingClientRect();
+        const zoom = state.zoom || 1;
+        let moved = false;
+        const onMove = (ev) => {
+          moved = true;
+          const px = (ev.clientX - bounds.left) / zoom;
+          const py = (ev.clientY - bounds.top) / zoom;
+          const fx = Math.min(1, Math.max(0, (px - winLeft) / winW));
+          const fy = Math.min(1, Math.max(0, (py - winTop) / winH));
+          p.fx = Math.round(fx * 1000) / 1000;
+          p.fy = Math.round(fy * 1000) / 1000;
+          delete p.f;
+          place(marker, p);
+        };
+        const onUp = () => {
+          window.removeEventListener('mousemove', onMove);
+          window.removeEventListener('mouseup', onUp);
+          if (moved) {
+            dragged = true;
+            selectedZoom = i;
+            persist();
+            refreshControls();
+            rebuildPreview();
+            setTimeout(() => {
+              dragged = false;
+            }, 0);
+          }
+        };
+        window.addEventListener('mousemove', onMove);
+        window.addEventListener('mouseup', onUp);
       });
       layer.appendChild(marker);
     });
@@ -890,9 +945,15 @@
       if (pts.length >= 8) return;
       const bounds = poster.getBoundingClientRect();
       const zoom = state.zoom || 1;
+      const posterX = (e.clientX - bounds.left) / zoom;
       const posterY = (e.clientY - bounds.top) / zoom;
-      const f = Math.min(1, Math.max(0, (posterY - winTop) / winH));
-      state.settings.zoomPoints.push({ f: Math.round(f * 1000) / 1000, zoom: 1.8 });
+      const fx = Math.min(1, Math.max(0, (posterX - winLeft) / winW));
+      const fy = Math.min(1, Math.max(0, (posterY - winTop) / winH));
+      state.settings.zoomPoints.push({
+        fx: Math.round(fx * 1000) / 1000,
+        fy: Math.round(fy * 1000) / 1000,
+        zoom: 1.8
+      });
       selectedZoom = state.settings.zoomPoints.length - 1;
       persist();
       refreshControls();
@@ -1215,14 +1276,14 @@
     const rampOut = Math.min(0.8, duration * 0.08);
 
     const points = (s.zoomPoints || []).map((p) => {
-      const f = Math.min(1, Math.max(0, Number(p.f) || 0));
-      const sf = D > 0 ? Math.min(1, Math.max(0, (topPad + f * winH - dims.h / 2) / D)) : f;
-      const screenY = topPad + f * winH - sf * D;
+      const { fx, fy } = zoomPointXY(p);
+      const sf = D > 0 ? Math.min(1, Math.max(0, (topPad + fy * winH - dims.h / 2) / D)) : fy;
+      const screenY = topPad + fy * winH - sf * D;
       return {
         zoom: Math.min(2.6, Math.max(1.1, Number(p.zoom) || 1.6)),
         trigger: timeAtProgress(sf),
-        ax: dims.w / 2,
-        ay: Math.min(dims.h - topPad * 0.6, Math.max(topPad * 0.6, screenY))
+        ax: Math.min(dims.w, Math.max(0, winX + fx * winW)),
+        ay: Math.min(dims.h, Math.max(0, screenY))
       };
     });
 
