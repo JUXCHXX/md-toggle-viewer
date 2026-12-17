@@ -23,6 +23,128 @@ body {
   display: none !important;
 }
 
+/* ---------- Theme (light/dark toggle) ---------- */
+body[data-theme="dark"] {
+  --app-bg: #1e1f24;
+  --app-fg: #d7dae0;
+  --app-border: rgba(255,255,255,0.10);
+  --app-toolbar-bg: #18191d;
+  --app-muted: #9aa0ab;
+  --app-btn-bg: #2b2f38;
+  --app-btn-fg: #e6e7eb;
+  --app-btn-hover: #353a45;
+  --app-accent: #3b82f6;
+  --editor-bg: #1e1f24;
+  --editor-fg: #d4d7de;
+  --editor-caret: #f8f8f2;
+  --editor-selection: rgba(59, 130, 246, 0.28);
+  --md-heading: #7dd3fc;
+  --md-bold: #f0c674;
+  --md-italic: #c4b5fd;
+  --md-code: #a7f3d0;
+  --md-code-bg: rgba(110,118,129,0.25);
+  --md-link: #93c5fd;
+  --md-url: #6b9bd2;
+  --md-quote: #9ca3af;
+  --md-list: #f59e0b;
+  --md-hr: #6b7280;
+  --md-front: #f472b6;
+  --vscode-editor-background: #1e1f24;
+  --vscode-editor-foreground: #d7dae0;
+  --vscode-panel-border: rgba(255,255,255,0.10);
+  --vscode-sideBar-background: #18191d;
+  --vscode-descriptionForeground: #9aa0ab;
+  --vscode-textLink-foreground: #6cb6ff;
+  --vscode-textLink-activeForeground: #8cc8ff;
+  --vscode-textCodeBlock-background: #2a2d36;
+  --vscode-input-background: #2a2d36;
+  --vscode-foreground: #e6e7eb;
+  --vscode-editor-selectionBackground: rgba(59,130,246,0.28);
+  background: var(--app-bg);
+  color: var(--app-fg);
+}
+
+body[data-theme="light"] {
+  --app-bg: #f6f7fb;
+  --app-fg: #1f2937;
+  --app-border: rgba(0,0,0,0.10);
+  --app-toolbar-bg: #eef0f5;
+  --app-muted: #667085;
+  --app-btn-bg: #e5e7ee;
+  --app-btn-fg: #1f2937;
+  --app-btn-hover: #d8dbe5;
+  --app-accent: #2563eb;
+  --editor-bg: #fbfbfd;
+  --editor-fg: #1f2937;
+  --editor-caret: #111827;
+  --editor-selection: rgba(37, 99, 235, 0.18);
+  --md-heading: #0550ae;
+  --md-bold: #8a5a00;
+  --md-italic: #7c3aed;
+  --md-code: #116329;
+  --md-code-bg: rgba(175,184,193,0.25);
+  --md-link: #0969da;
+  --md-url: #57606a;
+  --md-quote: #57606a;
+  --md-list: #b45309;
+  --md-hr: #8c959f;
+  --md-front: #bf3989;
+  --vscode-editor-background: #fbfbfd;
+  --vscode-editor-foreground: #1f2937;
+  --vscode-panel-border: rgba(0,0,0,0.10);
+  --vscode-sideBar-background: #eef0f5;
+  --vscode-descriptionForeground: #667085;
+  --vscode-textLink-foreground: #0969da;
+  --vscode-textLink-activeForeground: #0550ae;
+  --vscode-textCodeBlock-background: #eef1f6;
+  --vscode-input-background: #ffffff;
+  --vscode-foreground: #1f2937;
+  --vscode-editor-selectionBackground: rgba(37,99,235,0.18);
+  background: var(--app-bg);
+  color: var(--app-fg);
+}
+
+body[data-theme="dark"] #toolbar,
+body[data-theme="light"] #toolbar {
+  background: var(--app-toolbar-bg);
+  border-bottom-color: var(--app-border);
+}
+body[data-theme="dark"] .switch,
+body[data-theme="light"] .switch {
+  border-color: var(--app-border);
+  background: transparent;
+}
+body[data-theme="dark"] .switch button,
+body[data-theme="light"] .switch button { color: var(--app-muted); }
+body[data-theme="dark"] .switch button:hover,
+body[data-theme="light"] .switch button:hover {
+  color: var(--app-fg);
+  background: var(--app-btn-hover);
+}
+body[data-theme="dark"] #btn-save,
+body[data-theme="light"] #btn-save,
+body[data-theme="dark"] #btn-image,
+body[data-theme="light"] #btn-image,
+body[data-theme="dark"] #btn-theme,
+body[data-theme="light"] #btn-theme {
+  background: var(--app-btn-bg);
+  color: var(--app-btn-fg);
+  border: 1px solid var(--app-border);
+}
+body[data-theme="dark"] #btn-save:hover,
+body[data-theme="light"] #btn-save:hover,
+body[data-theme="dark"] #btn-image:hover,
+body[data-theme="light"] #btn-image:hover,
+body[data-theme="dark"] #btn-theme:hover,
+body[data-theme="light"] #btn-theme:hover {
+  background: var(--app-btn-hover);
+}
+body[data-theme="dark"] .switch button[aria-selected="true"],
+body[data-theme="light"] .switch button[aria-selected="true"] {
+  background: var(--app-accent);
+  color: #ffffff;
+}
+
 /* ---------- Toolbar ---------- */
 #toolbar {
   display: flex;
@@ -115,28 +237,81 @@ body {
   overflow: hidden;
 }
 
-#editor {
+#editor-wrap {
+  position: relative;
   flex: 1 1 auto;
-  width: 100%;
-  height: 100%;
-  resize: none;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  background: var(--editor-bg, var(--vscode-editor-background));
+}
+
+#editor-highlight,
+#editor {
+  margin: 0;
+  padding: 16px 20px;
   border: 0;
   outline: none;
-  padding: 16px 20px;
-  background: var(--vscode-editor-background);
-  color: var(--vscode-editor-foreground);
   font-family: var(--vscode-editor-font-family, ui-monospace, SFMono-Regular, Menlo, monospace);
   font-size: var(--vscode-editor-font-size, 13px);
   line-height: 1.6;
   tab-size: 2;
   white-space: pre;
+  overflow-wrap: normal;
+  word-break: normal;
+  letter-spacing: normal;
+  word-spacing: normal;
+  box-sizing: border-box;
+}
+
+#editor-highlight {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
   overflow: auto;
-  caret-color: var(--vscode-editorCursor-foreground, currentColor);
+  color: var(--editor-fg, var(--vscode-editor-foreground));
+  background: transparent;
+  scrollbar-width: none;
+}
+#editor-highlight::-webkit-scrollbar { display: none; }
+
+#editor-highlight-code {
+  display: block;
+  min-height: 100%;
+  font: inherit;
+  white-space: inherit;
+}
+
+#editor {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  resize: none;
+  overflow: auto;
+  background: transparent;
+  color: transparent;
+  -webkit-text-fill-color: transparent;
+  caret-color: var(--editor-caret, var(--vscode-editorCursor-foreground, #fff));
 }
 
 #editor::selection {
-  background: var(--vscode-editor-selectionBackground, rgba(128, 128, 128, 0.35));
+  background: var(--editor-selection, var(--vscode-editor-selectionBackground, rgba(128, 128, 128, 0.35)));
 }
+
+/* Markdown syntax colors */
+.md-h { color: var(--md-heading); font-weight: 700; }
+.md-hash { color: var(--md-heading); opacity: .75; }
+.md-bold { color: var(--md-bold); font-weight: 700; }
+.md-italic { color: var(--md-italic); font-style: italic; }
+.md-code { color: var(--md-code); background: var(--md-code-bg); border-radius: 3px; }
+.md-link { color: var(--md-link); text-decoration: underline; text-decoration-color: rgba(127,127,127,.35); }
+.md-url { color: var(--md-url); }
+.md-quote { color: var(--md-quote); font-style: italic; }
+.md-list { color: var(--md-list); font-weight: 700; }
+.md-hr { color: var(--md-hr); }
+.md-front { color: var(--md-front); }
+.md-strike { text-decoration: line-through; opacity: .8; }
 
 /* ---------- Preview ---------- */
 #preview {

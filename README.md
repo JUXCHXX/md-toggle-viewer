@@ -21,10 +21,11 @@
 
 | | |
 |---|---|
-| 🔁 **Vista / Edición en la misma pestaña** | Renderiza el Markdown con GFM, sanitiza el HTML y te deja editar y guardar sin salir del editor. `Ctrl/Cmd+Alt+E` alterna, `Ctrl/Cmd+S` guarda. |
+| 🔁 **Vista / Edición en la misma pestaña** | Renderiza el Markdown con GFM, sanitiza el HTML y te deja editar con resaltado de sintaxis Markdown. `Ctrl/Cmd+Alt+E` alterna, `Ctrl/Cmd+S` guarda. |
 | 📸 **Estudio de imagen** | Captura como ventana estilo VS Code (sin Explorer), documento completo o recorte libre. Exporta PNG en alta resolución. |
 | 🎨 **Fondos a tu gusto** | Color sólido, gradiente de 2–3 colores con ángulo y 6 presets, o **14 fondos incluidos**. |
 | 🎬 **Editor de video** | Genera un video de scroll, reprodúcelo, recórtalo, mueve/ajusta los zooms en la línea de tiempo y aplica filtros antes de exportar. |
+| 🌓 **Claro / Oscuro** | Alterna el tema del visor/editor entre modo oscuro y claro. |
 | 💾 **Todo local** | Sin cuentas, sin servidores, sin subir nada. La extensión es 100% cliente dentro de VS Code. |
 
 ---
@@ -37,7 +38,7 @@
 2. Instálalo:
 
 ```bash
-code --install-extension md-toggle-viewer-0.7.0.vsix
+code --install-extension md-toggle-viewer-0.7.1.vsix
 ```
 
 O en VS Code: **Extensiones → `…` → Install from VSIX…**
@@ -50,7 +51,7 @@ O en VS Code: **Extensiones → `…` → Install from VSIX…**
 git clone https://github.com/JUXCHXX/md-toggle-viewer.git
 cd md-toggle-viewer
 npx --yes @vscode/vsce package
-code --install-extension md-toggle-viewer-0.7.0.vsix
+code --install-extension md-toggle-viewer-0.7.1.vsix
 ```
 
 > Requiere VS Code `1.90+`. La generación de video usa `MediaRecorder` del webview (Chromium integrado de VS Code).

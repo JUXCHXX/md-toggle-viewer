@@ -220,6 +220,9 @@ class ToggleEditorProvider {
     </div>
     <span id="dirty" class="hidden">&#9679; Sin guardar</span>
     <span class="spacer"></span>
+    <button id="btn-theme" class="secondary" title="Alternar tema claro/oscuro">
+      <span class="ico" id="btn-theme-ico">&#9790;</span> <span id="btn-theme-label">Oscuro</span>
+    </button>
     <button id="btn-image" class="secondary" title="Estudio de imagen: fondo, recorte y exportar PNG">
       <span class="ico">&#128247;</span> Imagen
     </button>
@@ -227,7 +230,10 @@ class ToggleEditorProvider {
   </header>
   <main id="preview" class="pane"></main>
   <main id="editor-pane" class="pane hidden">
-    <textarea id="editor" spellcheck="false" autocomplete="off" autocapitalize="off" wrap="off"></textarea>
+    <div id="editor-wrap">
+      <pre id="editor-highlight" aria-hidden="true"><code id="editor-highlight-code"></code></pre>
+      <textarea id="editor" spellcheck="false" autocomplete="off" autocapitalize="off" wrap="off"></textarea>
+    </div>
   </main>
   <div id="image-overlay" class="hidden"></div>
   <script nonce="${n}" src="${uri('marked.umd.js')}"></script>

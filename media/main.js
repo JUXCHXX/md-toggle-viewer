@@ -7,8 +7,13 @@
   const previewEl = document.getElementById('preview');
   const editorPane = document.getElementById('editor-pane');
   const editorEl = document.getElementById('editor');
+  const editorHighlight = document.getElementById('editor-highlight');
+  const editorHighlightCode = document.getElementById('editor-highlight-code');
   const dirtyEl = document.getElementById('dirty');
   const btnImage = document.getElementById('btn-image');
+  const btnTheme = document.getElementById('btn-theme');
+  const btnThemeIco = document.getElementById('btn-theme-ico');
+  const btnThemeLabel = document.getElementById('btn-theme-label');
   const overlay = document.getElementById('image-overlay');
 
   // ---------- State ----------
@@ -71,7 +76,8 @@
       hue: 0,
       blur: 0,
       vignette: 0
-    }
+    },
+    theme: 'dark'
   };
 
   const state = {
@@ -92,6 +98,86 @@
   } else {
     state.settings.filters = Object.assign({}, DEFAULT_SETTINGS.filters, state.settings.filters);
   }
+
+  function applyTheme() {
+    const theme = state.settings.theme === 'light' ? 'light' : 'dark';
+    state.settings.theme = theme;
+    document.body.setAttribute('data-theme', theme);
+    if (btnThemeIco) btnThemeIco.textContent = theme === 'dark' ? '\u263E' : '\u2600';
+    if (btnThemeLabel) btnThemeLabel.textContent = theme === 'dark' ? 'Oscuro' : 'Claro';
+  }
+
+  function toggleTheme() {
+    state.settings.theme = state.settings.theme === 'dark' ? 'light' : 'dark';
+    applyTheme();
+    persist();
+  }
+
+  function highlightMarkdown(src) {
+    const esc = (t) =>
+      t.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const lines = String(src || '').split('\n');
+    let inFence = false;
+    let fenceChar = '';
+    const out = lines.map((line) => {
+      const raw = line;
+      const fence = raw.match(/^(```+|~~~+)/);
+      if (fence) {
+        const ch = fence[1][0];
+        if (!inFence) {
+          inFence = true;
+          fenceChar = ch;
+          return '<span class="md-front">' + esc(raw) + '</span>';
+        }
+        if (ch === fenceChar) {
+          inFence = false;
+          fenceChar = '';
+          return '<span class="md-front">' + esc(raw) + '</span>';
+        }
+      }
+      if (inFence) return '<span class="md-code">' + esc(raw) + '</span>';
+      if (/^(\-{3,}|\*{3,}|_{3,})\s*$/.test(raw)) return '<span class="md-hr">' + esc(raw) + '</span>';
+
+      let html = esc(raw);
+      const hm = html.match(/^(#{1,6})(\s+)(.*)$/);
+      if (hm) {
+        return '<span class="md-hash">' + hm[1] + '</span>' + hm[2] + '<span class="md-h">' + inlineMd(hm[3]) + '</span>';
+      }
+      const bq = html.match(/^(&gt;\s?)(.*)$/);
+      if (bq) {
+        return '<span class="md-list">' + bq[1] + '</span><span class="md-quote">' + inlineMd(bq[2]) + '</span>';
+      }
+      const lm = html.match(/^(\s*)([-*+]\s+|\d+\.\s+)(.*)$/);
+      if (lm) {
+        return lm[1] + '<span class="md-list">' + lm[2] + '</span>' + inlineMd(lm[3]);
+      }
+      return inlineMd(html);
+    });
+    return out.join('\n');
+  }
+
+  function inlineMd(html) {
+    html = html.replace(/!\[([^\]]*)\]\(([^)]+)\)/g, '<span class="md-link">![$1]</span><span class="md-url">($2)</span>');
+    html = html.replace(/\[([^\]]+)\]\(([^)]+)\)/g, '<span class="md-link">[$1]</span><span class="md-url">($2)</span>');
+    html = html.replace(/`([^`]+)`/g, '<span class="md-code">`$1`</span>');
+    html = html.replace(/(\*\*|__)(.+?)\1/g, '<span class="md-bold">$1$2$1</span>');
+    html = html.replace(/(^|[^*])(\*|_)([^*_]+?)\2(?![*_])/g, '$1<span class="md-italic">$2$3$2</span>');
+    html = html.replace(/~~(.+?)~~/g, '<span class="md-strike">~~$1~~</span>');
+    return html;
+  }
+
+  function syncEditorHighlight() {
+    if (!editorHighlightCode || !editorEl) return;
+    editorHighlightCode.innerHTML = highlightMarkdown(editorEl.value) + '\n';
+    syncEditorScroll();
+  }
+
+  function syncEditorScroll() {
+    if (!editorHighlight || !editorEl) return;
+    editorHighlight.scrollTop = editorEl.scrollTop;
+    editorHighlight.scrollLeft = editorEl.scrollLeft;
+  }
+
 
   function persist() {
     try {
@@ -274,6 +360,7 @@
     editorPane.classList.toggle('hidden', !editing);
     btnSave.classList.toggle('hidden', !editing);
     if (editing) {
+      syncEditorHighlight();
       editorEl.focus();
       refreshDirty();
     } else {
@@ -2650,12 +2737,17 @@
   }
 
   // ---------- Events ----------
+  if (btnTheme) btnTheme.addEventListener('click', toggleTheme);
+  applyTheme();
+  syncEditorHighlight();
+
   btnPreview.addEventListener('click', () => setMode('preview'));
   btnEdit.addEventListener('click', () => setMode('edit'));
   btnSave.addEventListener('click', save);
   btnImage.addEventListener('click', openStudio);
 
   editorEl.addEventListener('input', () => {
+    syncEditorHighlight();
     refreshDirty();
     if (editTimer) clearTimeout(editTimer);
     editTimer = setTimeout(() => {
@@ -2667,6 +2759,7 @@
       }
     }, 220);
   });
+  editorEl.addEventListener('scroll', syncEditorScroll);
 
   editorEl.addEventListener('blur', () => {
     flushEdit();
@@ -2765,6 +2858,7 @@
       if (!state.settings.imageId && backgrounds.length) state.settings.imageId = backgrounds[0].id;
       lastKnownText = msg.text || '';
       editorEl.value = lastKnownText;
+      syncEditorHighlight();
       setupPurify();
       render(lastKnownText);
       setMode(msg.startMode === 'edit' ? 'edit' : 'preview');
@@ -2782,6 +2876,7 @@
           try {
             editorEl.selectionStart = editorEl.selectionEnd = Math.min(pos, incoming.length);
           } catch (_) {}
+          syncEditorHighlight();
           refreshDirty();
         }
       }

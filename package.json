@@ -2,7 +2,7 @@
   "name": "md-toggle-viewer",
   "displayName": "Markdown Toggle (Vista / Edición)",
   "description": "Abre Markdown con Vista/Edición, capturas PNG con fondos personalizables y videos de scroll con zoom estilo Recordly, directamente en VS Code.",
-  "version": "0.7.0",
+  "version": "0.7.1",
   "publisher": "devflorian",
   "license": "MIT",
   "repository": {
