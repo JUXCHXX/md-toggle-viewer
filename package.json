@@ -1,0 +1,101 @@
+{
+  "name": "md-toggle-viewer",
+  "displayName": "Markdown Toggle (Vista / Edición)",
+  "description": "Abre Markdown con Vista/Edición, capturas PNG con fondos personalizables y videos de scroll con zoom estilo Recordly, directamente en VS Code.",
+  "version": "0.4.0",
+  "publisher": "devflorian",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/JUXCHXX/md-toggle-viewer.git"
+  },
+  "homepage": "https://github.com/JUXCHXX/md-toggle-viewer#readme",
+  "bugs": {
+    "url": "https://github.com/JUXCHXX/md-toggle-viewer/issues"
+  },
+  "keywords": [
+    "markdown",
+    "preview",
+    "editor",
+    "screenshot",
+    "video",
+    "scroll",
+    "zoom",
+    "vscode"
+  ],
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "activationEvents": [
+    "onCustomEditor:mdToggleViewer.editor",
+    "onCommand:mdToggleViewer.open",
+    "onCommand:mdToggleViewer.setDefault"
+  ],
+  "main": "./extension.js",
+  "icon": "icon.png",
+  "contributes": {
+    "customEditors": [
+      {
+        "viewType": "mdToggleViewer.editor",
+        "displayName": "Markdown Toggle (Vista / Edición)",
+        "selector": [
+          {
+            "filenamePattern": "*.md"
+          },
+          {
+            "filenamePattern": "*.markdown"
+          }
+        ],
+        "priority": "option"
+      }
+    ],
+    "commands": [
+      {
+        "command": "mdToggleViewer.open",
+        "title": "Markdown Toggle: Abrir con Vista/Edición",
+        "icon": "$(open-preview)"
+      },
+      {
+        "command": "mdToggleViewer.setDefault",
+        "title": "Markdown Toggle: Usar como editor predeterminado para .md"
+      }
+    ],
+    "menus": {
+      "editor/title": [
+        {
+          "command": "mdToggleViewer.open",
+          "when": "resourceExtname == .md || resourceExtname == .markdown",
+          "group": "navigation"
+        }
+      ],
+      "explorer/context": [
+        {
+          "command": "mdToggleViewer.open",
+          "when": "resourceExtname == .md || resourceExtname == .markdown",
+          "group": "navigation"
+        }
+      ]
+    },
+    "configuration": {
+      "title": "Markdown Toggle",
+      "properties": {
+        "mdToggleViewer.startMode": {
+          "type": "string",
+          "enum": [
+            "preview",
+            "edit"
+          ],
+          "enumDescriptions": [
+            "Abrir mostrando la vista renderizada.",
+            "Abrir mostrando el editor de texto."
+          ],
+          "default": "preview",
+          "description": "Modo con el que se abre cada archivo Markdown."
+        }
+      }
+    }
+  }
+}
