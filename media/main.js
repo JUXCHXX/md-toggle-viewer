@@ -26,6 +26,7 @@
   let studioBuilt = false;
   let ui = {};
   let selectedZoom = -1;
+  let studioTab = 'escena';
   let recordingCanceled = false;
   let currentRecorder = null;
   let videoFormats = [];
@@ -374,56 +375,61 @@
 
     overlay.innerHTML =
       '<div id="studio">' +
+      '  <aside id="studio-rail">' +
+      '    <div class="rail-logo">\u2726</div>' +
+      '    <button type="button" data-rail="escena" title="Escena">\uD83C\uDFAC<span>Escena</span></button>' +
+      '    <button type="button" data-rail="colores" title="Colores y fondo">\uD83C\uDFA8<span>Colores</span></button>' +
+      '    <button type="button" data-rail="zoom" title="Puntos de zoom">\uD83D\uDD0D<span>Zoom</span></button>' +
+      '  </aside>' +
       '  <aside id="studio-panel">' +
-      '    <h2>Estudio</h2>' +
-      '    <div class="studio-sub">Capturas e im\u00E1genes de video con tu estilo.</div>' +
-      '    <div class="studio-tabs" id="kind-tabs">' +
-      '      <button type="button" data-kind="image">\uD83D\uDCF8 Imagen</button>' +
-      '      <button type="button" data-kind="video">\uD83C\uDFAC Video</button>' +
-      '    </div>' +
-      '    <div id="image-sections">' +
-      '      <div class="studio-group">' +
-      '        <div class="studio-label">Captura</div>' +
-      '        <div class="studio-tabs" id="mode-tabs">' +
-      '          <button type="button" data-mode="window">Ventana</button>' +
-      '          <button type="button" data-mode="full">Completo</button>' +
-      '          <button type="button" data-mode="crop">Recorte</button>' +
+      '    <div class="panel-head"><h2 id="panel-title">Escena</h2><span class="panel-badge" id="panel-badge">Video</span></div>' +
+      '    <div class="panel-sub" id="panel-sub">Elige el tipo de escena y su formato.</div>' +
+      '    <div id="panel-escena" class="panel-page">' +
+      '      <div class="studio-tabs big" id="kind-tabs">' +
+      '        <button type="button" data-kind="image">Imagen</button>' +
+      '        <button type="button" data-kind="video">Video</button>' +
+      '      </div>' +
+      '      <div id="image-sections">' +
+      '        <div class="studio-group">' +
+      '          <div class="studio-label">Captura</div>' +
+      '          <div class="studio-tabs" id="mode-tabs">' +
+      '            <button type="button" data-mode="window">Ventana</button>' +
+      '            <button type="button" data-mode="full">Completo</button>' +
+      '            <button type="button" data-mode="crop">Recorte</button>' +
+      '          </div>' +
+      '        </div>' +
+      '      </div>' +
+      '      <div id="video-sections" class="hidden">' +
+      '        <div class="studio-group">' +
+      '          <div class="studio-label">Proporci\u00F3n</div>' +
+      '          <div class="studio-tabs aspect-tabs" id="aspect-tabs">' +
+      '            <button type="button" data-aspect="9:16">9:16</button>' +
+      '            <button type="button" data-aspect="16:9">16:9</button>' +
+      '            <button type="button" data-aspect="4:5">4:5</button>' +
+      '            <button type="button" data-aspect="1:1">1:1</button>' +
+      '            <button type="button" data-aspect="3:4">3:4</button>' +
+      '          </div>' +
+      '        </div>' +
+      '        <div class="studio-group">' +
+      '          <div class="studio-label">Video de scroll</div>' +
+      '          <div class="video-grid">' +
+      '            <label class="video-field">Calidad' +
+      '              <select id="vid-quality"><option value="720">720p</option><option value="1080">1080p</option><option value="1440">1440p</option></select>' +
+      '            </label>' +
+      '            <label class="video-field">FPS' +
+      '              <select id="vid-fps"><option value="24">24</option><option value="30">30</option><option value="60">60</option></select>' +
+      '            </label>' +
+      '            <label class="video-field">Formato' +
+      '              <select id="vid-format"></select>' +
+      '            </label>' +
+      '            <label class="video-field">Duraci\u00F3n <b id="vid-duration-val">12 s</b>' +
+      '              <input type="range" id="vid-duration" min="5" max="40" step="1">' +
+      '            </label>' +
+      '          </div>' +
       '        </div>' +
       '      </div>' +
       '    </div>' +
-      '    <div id="video-sections" class="hidden">' +
-      '      <div class="studio-group">' +
-      '        <div class="studio-label">Video de scroll</div>' +
-      '        <div class="studio-tabs aspect-tabs" id="aspect-tabs">' +
-      '          <button type="button" data-aspect="9:16">9:16</button>' +
-      '          <button type="button" data-aspect="16:9">16:9</button>' +
-      '          <button type="button" data-aspect="4:5">4:5</button>' +
-      '          <button type="button" data-aspect="1:1">1:1</button>' +
-      '          <button type="button" data-aspect="3:4">3:4</button>' +
-      '        </div>' +
-      '        <div class="video-grid">' +
-      '          <label class="video-field">Calidad' +
-      '            <select id="vid-quality"><option value="720">720p</option><option value="1080">1080p</option><option value="1440">1440p</option></select>' +
-      '          </label>' +
-      '          <label class="video-field">FPS' +
-      '            <select id="vid-fps"><option value="24">24</option><option value="30">30</option><option value="60">60</option></select>' +
-      '          </label>' +
-      '          <label class="video-field">Formato' +
-      '            <select id="vid-format"></select>' +
-      '          </label>' +
-      '          <label class="video-field">Duraci\u00F3n <b id="vid-duration-val">12 s</b>' +
-      '            <input type="range" id="vid-duration" min="5" max="40" step="1">' +
-      '          </label>' +
-      '        </div>' +
-      '      </div>' +
-      '      <div class="studio-group">' +
-      '        <div class="studio-label">Puntos de zoom</div>' +
-      '        <div class="hint-box">Haz clic sobre la vista previa para colocar un c\u00EDrculo de zoom justo donde quieras. Arrastra el c\u00EDrculo para moverlo y ajusta su intensidad abajo.</div>' +
-      '        <div class="zoom-list" id="zoom-list"></div>' +
-      '        <div class="zoom-empty" id="zoom-empty">Sin puntos de zoom. El video solo har\u00E1 scroll.</div>' +
-      '      </div>' +
-      '    </div>' +
-      '    <div class="studio-group">' +
+      '    <div id="panel-colores" class="panel-page hidden">' +
       '      <div class="studio-label">Fondo</div>' +
       '      <div class="studio-tabs" id="bg-tabs">' +
       '        <button type="button" data-bg="solid">Color</button>' +
@@ -451,10 +457,19 @@
       '        <div class="bg-name" id="bg-name"></div>' +
       '      </div>' +
       '    </div>' +
+      '    <div id="panel-zoom" class="panel-page hidden">' +
+      '      <div class="hint-box">Haz clic en la vista previa para colocar un c\u00EDrculo de zoom en ese punto exacto. Arrastra el c\u00EDrculo para moverlo y elige si acerca o aleja.</div>' +
+      '      <div class="zoom-list" id="zoom-list"></div>' +
+      '      <div class="zoom-empty" id="zoom-empty">Sin puntos de zoom. El video solo har\u00E1 scroll.</div>' +
+      '    </div>' +
       '  </aside>' +
       '  <section id="studio-stage">' +
       '    <div id="studio-scroll">' +
       '      <div id="studio-fit"><div id="studio-scaler"></div></div>' +
+      '    </div>' +
+      '    <div id="timeline" class="hidden">' +
+      '      <div class="timeline-info"><span class="tl-dot"></span><span id="timeline-text">L\u00EDnea de tiempo</span></div>' +
+      '      <div id="timeline-track"><div id="timeline-cards"></div></div>' +
       '    </div>' +
       '    <div id="studio-footer">' +
       '      <span id="studio-info"></span>' +
@@ -470,6 +485,16 @@
 
     ui = {
       studio: document.getElementById('studio'),
+      rail: document.getElementById('studio-rail'),
+      panelTitle: document.getElementById('panel-title'),
+      panelSub: document.getElementById('panel-sub'),
+      panelBadge: document.getElementById('panel-badge'),
+      panelEscena: document.getElementById('panel-escena'),
+      panelColores: document.getElementById('panel-colores'),
+      panelZoom: document.getElementById('panel-zoom'),
+      timeline: document.getElementById('timeline'),
+      timelineCards: document.getElementById('timeline-cards'),
+      timelineText: document.getElementById('timeline-text'),
       kindTabs: document.getElementById('kind-tabs'),
       imageSections: document.getElementById('image-sections'),
       videoSections: document.getElementById('video-sections'),
@@ -510,6 +535,14 @@
       captureText: document.getElementById('capture-text'),
       captureClose: document.getElementById('capture-close')
     };
+
+    // Left rail: panel pages
+    ui.rail.addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-rail]');
+      if (!btn) return;
+      studioTab = btn.getAttribute('data-rail');
+      refreshControls();
+    });
 
     // Mode tabs
     ui.modeTabs.addEventListener('click', (e) => {
@@ -629,6 +662,7 @@
       ui.vidDurationVal.textContent = state.settings.duration + ' s';
       persist();
       updateStudioInfo();
+      renderTimeline();
     });
 
     ui.studioSave.addEventListener('click', onPrimaryAction);
@@ -718,6 +752,24 @@
     const s = state.settings;
     const isVideo = s.kind === 'video';
 
+    ui.rail.querySelectorAll('button[data-rail]').forEach((b) => {
+      b.classList.toggle('active', b.getAttribute('data-rail') === studioTab);
+    });
+    ui.panelEscena.classList.toggle('hidden', studioTab !== 'escena');
+    ui.panelColores.classList.toggle('hidden', studioTab !== 'colores');
+    ui.panelZoom.classList.toggle('hidden', studioTab !== 'zoom');
+    if (studioTab === 'escena') {
+      ui.panelTitle.textContent = 'Escena';
+      ui.panelSub.textContent = 'Elige el tipo de escena y su formato.';
+    } else if (studioTab === 'colores') {
+      ui.panelTitle.textContent = 'Colores';
+      ui.panelSub.textContent = 'Fondo s\u00F3lido, gradiente o una de las 14 im\u00E1genes.';
+    } else {
+      ui.panelTitle.textContent = 'Zoom';
+      ui.panelSub.textContent = 'Puntos de zoom: acercar o alejar con suavidad.';
+    }
+    ui.panelBadge.textContent = isVideo ? 'Video' : 'Imagen';
+
     ui.kindTabs.querySelectorAll('button').forEach((b) => {
       b.classList.toggle('active', b.getAttribute('data-kind') === s.kind);
     });
@@ -763,6 +815,7 @@
     ui.bgName.textContent = selected ? 'Fondo: ' + selected.name : '';
 
     renderZoomList();
+    renderTimeline();
   }
 
   function normalizeHex(value, fallback) {
@@ -777,30 +830,30 @@
     list.innerHTML = '';
     ui.zoomEmpty.classList.toggle('hidden', pts.length > 0);
     pts.forEach((p, i) => {
+      const dir = p.dir === 'out' ? 'out' : 'in';
       const item = el('div', 'zoom-item' + (selectedZoom === i ? ' selected' : ''));
-      item.appendChild(el('span', 'zoom-dot', String(i + 1)));
-      const range = document.createElement('input');
-      range.type = 'range';
-      range.min = '1.2';
-      range.max = '2.6';
-      range.step = '0.1';
-      range.value = String(p.zoom);
-      range.title = 'Intensidad del zoom';
-      const val = el('span', 'zoom-val', Number(p.zoom).toFixed(1) + '×');
-      range.addEventListener('input', () => {
-        p.zoom = Math.round(Number(range.value) * 10) / 10;
-        val.textContent = p.zoom.toFixed(1) + '×';
-        selectedZoom = i;
-        persist();
-        const marker = ui.studioScaler.querySelector('.zoom-marker[data-idx="' + i + '"] .zm-text');
-        if (marker) marker.textContent = p.zoom.toFixed(1) + '×';
-        ui.studioScaler.querySelectorAll('.zoom-marker').forEach((m, mi) => {
-          m.classList.toggle('selected', mi === selectedZoom);
+      const head = el('div', 'zoom-item-head');
+      head.appendChild(el('span', 'zoom-dot', String(i + 1)));
+      head.appendChild(el('span', 'zoom-name', 'Punto ' + (i + 1)));
+      const dirs = el('div', 'zoom-dir-group');
+      [
+        { id: 'in', label: 'Acercar' },
+        { id: 'out', label: 'Alejar' }
+      ].forEach((d) => {
+        const b = el('button', 'zoom-dir' + (dir === d.id ? ' active' : ''), d.label);
+        b.type = 'button';
+        b.title = d.id === 'in' ? 'Acerca la c\u00E1mara en este punto' : 'Empieza cerca y se aleja suavemente en este punto';
+        b.addEventListener('click', (e) => {
+          e.stopPropagation();
+          p.dir = d.id;
+          persist();
+          refreshControls();
+          rebuildPreview();
         });
-        list.querySelectorAll('.zoom-item').forEach((it, ii) => it.classList.toggle('selected', ii === selectedZoom));
-        updateStudioInfo();
+        dirs.appendChild(b);
       });
-      const del = el('button', 'zoom-del', '×');
+      head.appendChild(dirs);
+      const del = el('button', 'zoom-del', '\u00D7');
       del.type = 'button';
       del.title = 'Quitar punto de zoom';
       del.addEventListener('click', (e) => {
@@ -813,9 +866,36 @@
         refreshControls();
         rebuildPreview();
       });
-      item.appendChild(range);
-      item.appendChild(val);
-      item.appendChild(del);
+      head.appendChild(del);
+      item.appendChild(head);
+
+      const body = el('div', 'zoom-item-body');
+      const range = document.createElement('input');
+      range.type = 'range';
+      range.min = '1.2';
+      range.max = '2.6';
+      range.step = '0.1';
+      range.value = String(p.zoom);
+      range.title = 'Intensidad del zoom';
+      const val = el('span', 'zoom-val', Number(p.zoom).toFixed(1) + '\u00D7');
+      range.addEventListener('input', () => {
+        p.zoom = Math.round(Number(range.value) * 10) / 10;
+        val.textContent = p.zoom.toFixed(1) + '\u00D7';
+        selectedZoom = i;
+        persist();
+        const marker = ui.studioScaler.querySelector('.zoom-marker[data-idx="' + i + '"] .zm-text');
+        if (marker) marker.textContent = (dir === 'out' ? '\u2212' : '') + p.zoom.toFixed(1) + '\u00D7';
+        const card = ui.timelineCards.querySelector('.tl-card[data-idx="' + i + '"] b');
+        if (card) card.textContent = p.zoom.toFixed(1) + '\u00D7';
+        ui.studioScaler.querySelectorAll('.zoom-marker').forEach((m, mi) => {
+          m.classList.toggle('selected', mi === selectedZoom);
+        });
+        list.querySelectorAll('.zoom-item').forEach((it, ii) => it.classList.toggle('selected', ii === selectedZoom));
+        updateStudioInfo();
+      });
+      body.appendChild(range);
+      body.appendChild(val);
+      item.appendChild(body);
       item.addEventListener('click', () => {
         if (selectedZoom === i) return;
         selectedZoom = i;
@@ -823,6 +903,47 @@
         rebuildPreview();
       });
       list.appendChild(item);
+    });
+  }
+
+  function renderTimeline() {
+    if (!ui.timeline) return;
+    const s = state.settings;
+    const pts = s.zoomPoints || [];
+    ui.timeline.classList.toggle('hidden', s.kind !== 'video');
+    if (s.kind !== 'video') return;
+    ui.timelineText.textContent =
+      s.duration +
+      ' s \u00B7 scroll completo' +
+      (pts.length ? ' \u00B7 ' + pts.length + (pts.length === 1 ? ' zoom' : ' zooms') : '');
+    const cards = ui.timelineCards;
+    cards.innerHTML = '';
+    if (!pts.length) {
+      cards.appendChild(el('div', 'tl-empty', 'Haz clic en la vista previa para a\u00F1adir un punto de zoom'));
+      return;
+    }
+    pts.forEach((p, i) => {
+      const { fy } = zoomPointXY(p);
+      const dir = p.dir === 'out' ? 'out' : 'in';
+      const card = el(
+        'button',
+        'tl-card' + (selectedZoom === i ? ' selected' : '') + (dir === 'out' ? ' out' : '')
+      );
+      card.type = 'button';
+      card.setAttribute('data-idx', String(i));
+      card.style.left = Math.min(93, Math.max(7, fy * 100)) + '%';
+      card.appendChild(el('span', 'tl-card-title', 'Zoom'));
+      const meta = el('span', 'tl-card-meta');
+      meta.appendChild(el('b', '', Number(p.zoom).toFixed(1) + '\u00D7'));
+      meta.appendChild(document.createTextNode(' \u00B7 ' + (dir === 'out' ? 'Alejar' : 'Acercar')));
+      card.appendChild(meta);
+      card.appendChild(el('span', 'tl-card-num', String(i + 1)));
+      card.addEventListener('click', () => {
+        selectedZoom = i;
+        refreshControls();
+        rebuildPreview();
+      });
+      cards.appendChild(card);
     });
   }
 
@@ -888,11 +1009,12 @@
     };
 
     pts.forEach((p, i) => {
-      const marker = el('div', 'zoom-marker' + (selectedZoom === i ? ' selected' : ''));
+      const isOut = p.dir === 'out';
+      const marker = el('div', 'zoom-marker' + (selectedZoom === i ? ' selected' : '') + (isOut ? ' out' : ''));
       marker.setAttribute('data-idx', String(i));
       place(marker, p);
       marker.appendChild(el('span', 'zm-dot', String(i + 1)));
-      marker.appendChild(el('span', 'zm-text', Number(p.zoom).toFixed(1) + '×'));
+      marker.appendChild(el('span', 'zm-text', (isOut ? '−' : '') + Number(p.zoom).toFixed(1) + '×'));
       marker.addEventListener('click', (e) => {
         e.stopPropagation();
         if (dragged) {
@@ -1271,9 +1393,10 @@
       return (lo + hi) / 2;
     };
 
-    const rampIn = Math.min(0.8, duration * 0.08);
-    const hold = Math.min(0.9, duration * 0.1);
-    const rampOut = Math.min(0.8, duration * 0.08);
+    const clampN = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+    const rampIn = clampN(duration * 0.09, 0.6, 1.0);
+    const hold = clampN(duration * 0.1, 0.9, 1.4);
+    const rampOut = clampN(duration * 0.1, 0.7, 1.1);
 
     const points = (s.zoomPoints || []).map((p) => {
       const { fx, fy } = zoomPointXY(p);
@@ -1282,6 +1405,7 @@
       return {
         zoom: Math.min(2.6, Math.max(1.1, Number(p.zoom) || 1.6)),
         trigger: timeAtProgress(sf),
+        dir: p.dir === 'out' ? 'out' : 'in',
         ax: Math.min(dims.w, Math.max(0, winX + fx * winW)),
         ay: Math.min(dims.h, Math.max(0, screenY))
       };
@@ -1364,10 +1488,11 @@
     drawVideoBackground(ctx, plan, t);
 
     let zoom = 1;
-    let ax = dims.w / 2;
-    let ay = dims.h / 2;
+    let wSum = 0;
+    let ax = 0;
+    let ay = 0;
     for (const p of plan.points) {
-      const d = t - p.trigger;
+      const d = p.dir === 'out' ? p.trigger - t : t - p.trigger;
       let k = 0;
       if (d >= 0 && d <= plan.rampIn) k = d / plan.rampIn;
       else if (d > plan.rampIn && d <= plan.rampIn + plan.hold) k = 1;
@@ -1375,14 +1500,23 @@
         k = 1 - (d - plan.rampIn - plan.hold) / plan.rampOut;
       }
       if (k > 0) {
-        const smooth = k * k * (3 - 2 * k);
+        const x = Math.min(1, Math.max(0, k));
+        const smooth = x * x * x * (x * (x * 6 - 15) + 10);
         const z = 1 + (p.zoom - 1) * smooth;
-        if (z > zoom) {
-          zoom = z;
-          ax = p.ax;
-          ay = p.ay;
-        }
+        const w = Math.max(0.0001, z - 1);
+        if (z > zoom) zoom = z;
+        ax += (p.ax - dims.w / 2) * w;
+        ay += (p.ay - dims.h / 2) * w;
+        wSum += w;
       }
+    }
+
+    if (wSum > 0) {
+      ax = dims.w / 2 + ax / wSum;
+      ay = dims.h / 2 + ay / wSum;
+    } else {
+      ax = dims.w / 2;
+      ay = dims.h / 2;
     }
 
     if (zoom > 1.001) {

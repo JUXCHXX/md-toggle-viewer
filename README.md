@@ -37,7 +37,7 @@
 2. Instálalo:
 
 ```bash
-code --install-extension md-toggle-viewer-0.5.0.vsix
+code --install-extension md-toggle-viewer-0.6.0.vsix
 ```
 
 O en VS Code: **Extensiones → `…` → Install from VSIX…**
@@ -50,7 +50,7 @@ O en VS Code: **Extensiones → `…` → Install from VSIX…**
 git clone https://github.com/JUXCHXX/md-toggle-viewer.git
 cd md-toggle-viewer
 npx --yes @vscode/vsce package
-code --install-extension md-toggle-viewer-0.5.0.vsix
+code --install-extension md-toggle-viewer-0.6.0.vsix
 ```
 
 > Requiere VS Code `1.90+`. La generación de video usa `MediaRecorder` del webview (Chromium integrado de VS Code).
@@ -70,6 +70,8 @@ code --install-extension md-toggle-viewer-0.5.0.vsix
 <div align="center">
 <img src="docs/estudio-imagen.png" alt="Estudio de imagen" width="820" />
 </div>
+
+El Estudio se organiza con una barra lateral (**Escena**, **Colores**, **Zoom**), vista previa en vivo y línea de tiempo en video.
 
 - **Captura**
   - `Ventana`: el documento en una ventana estilo VS Code sin Explorer, con semáforo, pestaña y barra Vista/Edición.
@@ -96,7 +98,9 @@ code --install-extension md-toggle-viewer-0.5.0.vsix
 <img src="docs/video-zoom.jpg" alt="Frame de video con zoom en el punto marcado" width="360" />
 </div>
 
-En el Estudio, pestaña **🎬 Video**:
+El Estudio tiene una barra lateral con **Escena** (Imagen / Video y su formato), **Colores** (fondo) y **Zoom** (puntos), una vista previa central y, en video, la línea de tiempo abajo.
+
+En **Escena → Video**:
 
 - **Formatos**: `9:16`, `16:9`, `4:5`, `1:1`, `3:4`.
 - **Calidad**: 720p, 1080p, 1440p (el lado corto; dimensiones siempre pares).
@@ -104,10 +108,12 @@ En el Estudio, pestaña **🎬 Video**:
 - **Duración**: de 5 a 40 segundos.
 - **Formato de salida**: MP4 (H.264) o WebM (VP9) según lo soporte tu VS Code.
 - **Fondo**: el mismo color, gradiente o imagen del estudio. En video, las imágenes de fondo tienen un leve efecto *Ken Burns*.
-- **Puntos de zoom**:
-  - Haz **clic sobre la vista previa** y aparece un **círculo numerado justo en ese punto** (hasta 8).
-  - **Arrastra el círculo** para moverlo a otro sitio y ajusta su **intensidad** entre `1.2×` y `2.6×` en el panel izquierdo.
-  - El zoom se centra **exactamente en el punto marcado**: entra, se mantiene y sale suavemente cuando el scroll llega ahí.
+- **Puntos de zoom** (pestaña 🔍 Zoom o tarjetas de la línea de tiempo):
+  - Haz **clic sobre la vista previa** y aparece un **círculo numerado justo en ese punto** (hasta 8). Se puede **arrastrar** para moverlo.
+  - Elige **Acercar** (la cámara entra en ese punto) o **Alejar** (empieza cerca y se aleja con suavidad al llegar ahí).
+  - Ajusta la **intensidad** de cada punto entre `1.2×` y `2.6×`.
+  - El zoom se ancla **exactamente en el punto marcado**, con rampas suaves de entrada, mantenimiento y salida (curva *smootherstep*, 0.6–1.4 s), sin golpes. Si dos puntos coinciden, la cámara interpola el anclaje entre ambos.
+- **Línea de tiempo** inferior: una tarjeta por punto de zoom (azul = Acercar, gris = Alejar); clic para seleccionarlo.
 - El scroll usa una curva de suavizado (ease-in-out), así que empieza y termina despacio.
 - El video se graba en tiempo real: una duración de 12 s tarda ~12 s en generarse.
 - Se guarda como `<archivo>-scroll.mp4` o `<archivo>-scroll.webm`.
