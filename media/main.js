@@ -31,6 +31,21 @@
   let currentRecorder = null;
   let videoFormats = [];
 
+  // Video editor state (live preview canvas, playhead, source canvas)
+  const ve = {
+    ready: false,
+    windowCanvas: null,
+    bgImg: null,
+    bgKey: null,
+    plan: null,
+    playing: false,
+    t: 0,
+    raf: 0,
+    lastTs: 0,
+    viewScale: 1,
+    text: null
+  };
+
   const DEFAULT_SETTINGS = {
     kind: 'image', // image | video
     mode: 'window', // window | full | crop
@@ -45,7 +60,18 @@
     fps: 30,
     duration: 12,
     videoFormat: 'mp4',
-    zoomPoints: []
+    zoomPoints: [],
+    trim: { start: 0, end: null },
+    filters: {
+      preset: 'original',
+      brightness: 100,
+      contrast: 100,
+      saturation: 100,
+      sepia: 0,
+      hue: 0,
+      blur: 0,
+      vignette: 0
+    }
   };
 
   const state = {
@@ -60,6 +86,12 @@
   } catch (_) {}
   if (!Array.isArray(state.settings.zoomPoints)) state.settings.zoomPoints = [];
   if (!Array.isArray(state.settings.colors)) state.settings.colors = DEFAULT_SETTINGS.colors.slice();
+  if (!state.settings.trim || typeof state.settings.trim !== 'object') state.settings.trim = { start: 0, end: null };
+  if (!state.settings.filters || typeof state.settings.filters !== 'object') {
+    state.settings.filters = JSON.parse(JSON.stringify(DEFAULT_SETTINGS.filters));
+  } else {
+    state.settings.filters = Object.assign({}, DEFAULT_SETTINGS.filters, state.settings.filters);
+  }
 
   function persist() {
     try {
@@ -75,6 +107,62 @@
     { name: 'Rosa', colors: ['#2b0b1e', '#be185d', '#fb923c'], angle: 130 },
     { name: 'Bosque', colors: ['#052e16', '#065f46', '#34d399'], angle: 145 }
   ];
+
+  const FILTER_DEFS = [
+    { id: 'brightness', label: 'Brillo', min: 50, max: 150, step: 1, unit: '%' },
+    { id: 'contrast', label: 'Contraste', min: 60, max: 150, step: 1, unit: '%' },
+    { id: 'saturation', label: 'Saturaci\u00F3n', min: 0, max: 200, step: 1, unit: '%' },
+    { id: 'sepia', label: 'Sepia', min: 0, max: 100, step: 1, unit: '%' },
+    { id: 'hue', label: 'Tono', min: -40, max: 40, step: 1, unit: '\u00B0' },
+    { id: 'blur', label: 'Desenfoque', min: 0, max: 8, step: 0.5, unit: ' px' },
+    { id: 'vignette', label: 'Vi\u00F1eta', min: 0, max: 80, step: 1, unit: '%' }
+  ];
+
+  const FILTER_PRESETS = [
+    { id: 'original', name: 'Original', v: { brightness: 100, contrast: 100, saturation: 100, sepia: 0, hue: 0, blur: 0, vignette: 0 } },
+    { id: 'vivido', name: 'V\u00EDvido', v: { brightness: 103, contrast: 112, saturation: 140, sepia: 0, hue: 0, blur: 0, vignette: 0 } },
+    { id: 'cine', name: 'Cine', v: { brightness: 98, contrast: 118, saturation: 88, sepia: 6, hue: -8, blur: 0, vignette: 38 } },
+    { id: 'calido', name: 'C\u00E1lido', v: { brightness: 104, contrast: 104, saturation: 112, sepia: 24, hue: -6, blur: 0, vignette: 14 } },
+    { id: 'frio', name: 'Fr\u00EDo', v: { brightness: 102, contrast: 106, saturation: 98, sepia: 0, hue: 16, blur: 0, vignette: 10 } },
+    { id: 'byn', name: 'Blanco y negro', v: { brightness: 104, contrast: 114, saturation: 0, sepia: 0, hue: 0, blur: 0, vignette: 22 } },
+    { id: 'vintage', name: 'Vintage', v: { brightness: 102, contrast: 96, saturation: 78, sepia: 38, hue: -4, blur: 0, vignette: 46 } },
+    { id: 'sueno', name: 'Sue\u00F1o', v: { brightness: 106, contrast: 94, saturation: 114, sepia: 4, hue: 0, blur: 2.5, vignette: 24 } },
+    { id: 'limpio', name: 'Limpio', v: { brightness: 106, contrast: 106, saturation: 108, sepia: 0, hue: 0, blur: 0, vignette: 0 } }
+  ];
+
+  function clampNum(v, lo, hi) {
+    return Math.min(hi, Math.max(lo, v));
+  }
+
+  function roundTo(v, step) {
+    return Math.round(v / step) * step;
+  }
+
+  function currentFilters() {
+    const f = state.settings.filters || {};
+    return Object.assign({}, DEFAULT_SETTINGS.filters, f);
+  }
+
+  function filterCss(f, blurScale) {
+    const parts = [];
+    if (f.brightness !== 100) parts.push('brightness(' + f.brightness + '%)');
+    if (f.contrast !== 100) parts.push('contrast(' + f.contrast + '%)');
+    if (f.saturation !== 100) parts.push('saturate(' + f.saturation + '%)');
+    if (f.sepia) parts.push('sepia(' + f.sepia + '%)');
+    if (f.hue) parts.push('hue-rotate(' + f.hue + 'deg)');
+    if (f.blur) parts.push('blur(' + (f.blur * (blurScale === undefined ? 1 : blurScale)).toFixed(2) + 'px)');
+    return parts.join(' ');
+  }
+
+  function presetThumbStyle(p) {
+    const v = p.v;
+    const css = 'linear-gradient(135deg, #f59e0b 0%, #ec4899 45%, #3b82f6 100%)';
+    const filter =
+      'brightness(' + v.brightness + '%) contrast(' + v.contrast + '%) saturate(' + v.saturation + '%) sepia(' + v.sepia + '%) hue-rotate(' + v.hue + 'deg)' +
+      (v.blur ? ' blur(' + (v.blur * 0.35).toFixed(2) + 'px)' : '');
+    const vig = v.vignette ? ' inset 0 0 0 100px rgba(0,0,0,' + (v.vignette / 160).toFixed(2) + ')' : 'none';
+    return 'background:' + css + ';filter:' + filter + ';box-shadow:' + vig;
+  }
 
   // ---------- Helpers ----------
   function el(tag, className, text) {
@@ -279,8 +367,10 @@
     main.appendChild(actions);
     main.appendChild(wrap);
     body.appendChild(main);
-    poster.appendChild(bar);
-    poster.appendChild(body);
+    const win = el('div', 'poster-window');
+    win.appendChild(bar);
+    win.appendChild(body);
+    poster.appendChild(win);
     return poster;
   }
 
@@ -373,6 +463,36 @@
         ')"></button>'
     ).join('');
 
+    const filterRanges = FILTER_DEFS.map(
+      (d) =>
+        '<label class="range-field filter-range"><span>' +
+        d.label +
+        ' <b id="flt-' +
+        d.id +
+        '-val"></b></span><input type="range" id="flt-' +
+        d.id +
+        '" min="' +
+        d.min +
+        '" max="' +
+        d.max +
+        '" step="' +
+        d.step +
+        '"></label>'
+    ).join('');
+
+    const filterButtons = FILTER_PRESETS.map(
+      (p) =>
+        '<button type="button" class="filter-preset" data-filter="' +
+        p.id +
+        '" title="' +
+        p.name +
+        '"><span class="fp-thumb" style="' +
+        presetThumbStyle(p) +
+        '"></span><span class="fp-name">' +
+        p.name +
+        '</span></button>'
+    ).join('');
+
     overlay.innerHTML =
       '<div id="studio">' +
       '  <aside id="studio-rail">' +
@@ -380,6 +500,7 @@
       '    <button type="button" data-rail="escena" title="Escena">\uD83C\uDFAC<span>Escena</span></button>' +
       '    <button type="button" data-rail="colores" title="Colores y fondo">\uD83C\uDFA8<span>Colores</span></button>' +
       '    <button type="button" data-rail="zoom" title="Puntos de zoom">\uD83D\uDD0D<span>Zoom</span></button>' +
+      '    <button type="button" data-rail="filtros" title="Filtros del video" id="rail-filtros">\u2728<span>Filtros</span></button>' +
       '  </aside>' +
       '  <aside id="studio-panel">' +
       '    <div class="panel-head"><h2 id="panel-title">Escena</h2><span class="panel-badge" id="panel-badge">Video</span></div>' +
@@ -423,7 +544,7 @@
       '              <select id="vid-format"></select>' +
       '            </label>' +
       '            <label class="video-field">Duraci\u00F3n <b id="vid-duration-val">12 s</b>' +
-      '              <input type="range" id="vid-duration" min="5" max="40" step="1">' +
+      '              <input type="range" id="vid-duration" min="2" max="60" step="1">' +
       '            </label>' +
       '          </div>' +
       '        </div>' +
@@ -458,18 +579,56 @@
       '      </div>' +
       '    </div>' +
       '    <div id="panel-zoom" class="panel-page hidden">' +
-      '      <div class="hint-box">Haz clic en la vista previa para colocar un c\u00EDrculo de zoom en ese punto exacto. Arrastra el c\u00EDrculo para moverlo y elige si acerca o aleja.</div>' +
+      '      <div class="hint-box">Haz clic sobre la ventana en la vista previa del video para colocar un zoom en ese punto y momento. Arrastra el c\u00EDrculo para moverlo y ajusta aqu\u00ED su tiempo, duraci\u00F3n, intensidad y direcci\u00F3n (o hazlo desde la l\u00EDnea de tiempo).</div>' +
       '      <div class="zoom-list" id="zoom-list"></div>' +
       '      <div class="zoom-empty" id="zoom-empty">Sin puntos de zoom. El video solo har\u00E1 scroll.</div>' +
+      '    </div>' +
+      '    <div id="panel-filtros" class="panel-page hidden">' +
+      '      <div class="studio-label">Estilo</div>' +
+      '      <div class="filter-presets" id="filter-presets">' +
+      filterButtons +
+      '      </div>' +
+      '      <div class="studio-label" style="margin-top:16px">Ajustes</div>' +
+      filterRanges +
+      '      <button type="button" id="filter-reset" class="filter-reset">Restablecer filtros</button>' +
+      '      <div class="hint-box">Los filtros se aplican a toda la escena (fondo y ventana) y se ven en la vista previa y en el video exportado.</div>' +
       '    </div>' +
       '  </aside>' +
       '  <section id="studio-stage">' +
       '    <div id="studio-scroll">' +
       '      <div id="studio-fit"><div id="studio-scaler"></div></div>' +
       '    </div>' +
+      '    <div id="video-editor" class="hidden">' +
+      '      <div id="ve-empty">' +
+      '        <div class="ve-empty-icon">\uD83C\uDFAC</div>' +
+      '        <h3>Genera el video para editarlo</h3>' +
+      '        <p>Elige la escena y pulsa <b>Generar video</b>. Despu\u00E9s podr\u00E1s reproducirlo, recortarlo, mover y redimensionar los zooms en la l\u00EDnea de tiempo, cambiar la duraci\u00F3n y aplicar filtros.</p>' +
+      '      </div>' +
+      '      <div id="ve-wrap" class="hidden">' +
+      '        <div id="ve-canvas-box"><canvas id="video-preview"></canvas><div id="ve-zoom-layer" class="zoom-layer ve-zoom-layer"></div></div>' +
+      '      </div>' +
+      '    </div>' +
       '    <div id="timeline" class="hidden">' +
-      '      <div class="timeline-info"><span class="tl-dot"></span><span id="timeline-text">L\u00EDnea de tiempo</span></div>' +
-      '      <div id="timeline-track"><div id="timeline-cards"></div></div>' +
+      '      <div class="tl-toolbar">' +
+      '        <button type="button" id="tl-play" title="Reproducir / pausar">\u25B6</button>' +
+      '        <span id="tl-time">0:00.0 / 0:05.0</span>' +
+      '        <span class="tl-sep"></span>' +
+      '        <label class="tl-field" title="Duraci\u00F3n total del video">Duraci\u00F3n <input type="number" id="tl-duration" min="2" max="60" step="1"> s</label>' +
+      '        <span class="tl-sep"></span>' +
+      '        <span id="tl-trim-info" class="tl-trim-info">Recorte: completo</span>' +
+      '        <button type="button" id="tl-trim-reset" class="tl-trim-reset hidden" title="Quitar recorte">Quitar recorte</button>' +
+      '        <span class="tl-grow"></span>' +
+      '        <span id="timeline-text" class="tl-hint"></span>' +
+      '      </div>' +
+      '      <div id="timeline-track">' +
+      '        <div class="tl-ruler" id="tl-ruler"></div>' +
+      '        <div class="tl-dim tl-dim-left" id="tl-dim-left"></div>' +
+      '        <div class="tl-dim tl-dim-right" id="tl-dim-right"></div>' +
+      '        <div id="timeline-cards"></div>' +
+      '        <div class="tl-trim tl-trim-start" id="tl-trim-start" title="Arrastra para recortar el inicio"><span></span></div>' +
+      '        <div class="tl-trim tl-trim-end" id="tl-trim-end" title="Arrastra para recortar el final"><span></span></div>' +
+      '        <div class="tl-playhead" id="tl-playhead"></div>' +
+      '      </div>' +
       '    </div>' +
       '    <div id="studio-footer">' +
       '      <span id="studio-info"></span>' +
@@ -492,6 +651,28 @@
       panelEscena: document.getElementById('panel-escena'),
       panelColores: document.getElementById('panel-colores'),
       panelZoom: document.getElementById('panel-zoom'),
+      panelFiltros: document.getElementById('panel-filtros'),
+      railFiltros: document.getElementById('rail-filtros'),
+      filterPresets: document.getElementById('filter-presets'),
+      filterReset: document.getElementById('filter-reset'),
+      videoEditor: document.getElementById('video-editor'),
+      veEmpty: document.getElementById('ve-empty'),
+      veWrap: document.getElementById('ve-wrap'),
+      veCanvasBox: document.getElementById('ve-canvas-box'),
+      videoCanvas: document.getElementById('video-preview'),
+      veZoomLayer: document.getElementById('ve-zoom-layer'),
+      tlPlay: document.getElementById('tl-play'),
+      tlTime: document.getElementById('tl-time'),
+      tlDuration: document.getElementById('tl-duration'),
+      tlTrimInfo: document.getElementById('tl-trim-info'),
+      tlTrimReset: document.getElementById('tl-trim-reset'),
+      tlRuler: document.getElementById('tl-ruler'),
+      tlDimLeft: document.getElementById('tl-dim-left'),
+      tlDimRight: document.getElementById('tl-dim-right'),
+      tlTrimStart: document.getElementById('tl-trim-start'),
+      tlTrimEnd: document.getElementById('tl-trim-end'),
+      tlPlayhead: document.getElementById('tl-playhead'),
+      timelineTrack: document.getElementById('timeline-track'),
       timeline: document.getElementById('timeline'),
       timelineCards: document.getElementById('timeline-cards'),
       timelineText: document.getElementById('timeline-text'),
@@ -535,6 +716,14 @@
       captureText: document.getElementById('capture-text'),
       captureClose: document.getElementById('capture-close')
     };
+    ui.filterInputs = {};
+    FILTER_DEFS.forEach((d) => {
+      ui.filterInputs[d.id] = {
+        input: document.getElementById('flt-' + d.id),
+        val: document.getElementById('flt-' + d.id + '-val'),
+        def: d
+      };
+    });
 
     // Left rail: panel pages
     ui.rail.addEventListener('click', (e) => {
@@ -565,13 +754,13 @@
       }
       persist();
       refreshControls();
-      rebuildPreview();
+      refreshVideoStage();
     });
 
     ui.bgColor.addEventListener('input', () => {
       state.settings.color = ui.bgColor.value;
       persist();
-      rebuildPreview();
+      refreshVideoStage();
     });
 
     [ui.gradC1, ui.gradC2, ui.gradC3].forEach((input, idx) => {
@@ -579,21 +768,21 @@
         if (!Array.isArray(state.settings.colors)) state.settings.colors = DEFAULT_SETTINGS.colors.slice();
         state.settings.colors[idx] = input.value;
         persist();
-        rebuildPreview();
+        refreshVideoStage();
       });
     });
 
     ui.gradThird.addEventListener('change', () => {
       state.settings.useThird = ui.gradThird.checked;
       persist();
-      rebuildPreview();
+      refreshVideoStage();
     });
 
     ui.gradAngle.addEventListener('input', () => {
       state.settings.angle = Number(ui.gradAngle.value);
       ui.gradAngleVal.textContent = state.settings.angle + '\u00B0';
       persist();
-      rebuildPreview();
+      refreshVideoStage();
     });
 
     ui.gradPresets.addEventListener('click', (e) => {
@@ -606,7 +795,7 @@
       state.settings.useThird = true;
       persist();
       refreshControls();
-      rebuildPreview();
+      refreshVideoStage();
     });
 
     ui.bgGrid.addEventListener('click', (e) => {
@@ -616,7 +805,7 @@
       state.settings.bgType = 'image';
       persist();
       refreshControls();
-      rebuildPreview();
+      refreshVideoStage();
     });
 
     // Kind switch: image / video
@@ -624,6 +813,7 @@
       const btn = e.target.closest('button[data-kind]');
       if (!btn) return;
       state.settings.kind = btn.getAttribute('data-kind');
+      if (state.settings.kind !== 'video') stopPlayback();
       persist();
       refreshControls();
       rebuildPreview();
@@ -636,18 +826,19 @@
       state.settings.aspect = btn.getAttribute('data-aspect');
       persist();
       refreshControls();
-      rebuildPreview();
+      refreshVideoStage();
     });
 
     ui.vidQuality.addEventListener('change', () => {
       state.settings.quality = Number(ui.vidQuality.value);
       persist();
-      updateStudioInfo();
+      refreshVideoStage();
     });
 
     ui.vidFps.addEventListener('change', () => {
       state.settings.fps = Number(ui.vidFps.value);
       persist();
+      liveVideoUpdate();
       updateStudioInfo();
     });
 
@@ -658,13 +849,51 @@
     });
 
     ui.vidDuration.addEventListener('input', () => {
-      state.settings.duration = Number(ui.vidDuration.value);
-      ui.vidDurationVal.textContent = state.settings.duration + ' s';
-      persist();
-      updateStudioInfo();
-      renderTimeline();
+      setTotalDuration(Number(ui.vidDuration.value), false);
     });
 
+    // Filters panel
+    ui.filterPresets.addEventListener('click', (e) => {
+      const btn = e.target.closest('button[data-filter]');
+      if (!btn) return;
+      applyFilterPreset(btn.getAttribute('data-filter'));
+    });
+
+    Object.keys(ui.filterInputs).forEach((id) => {
+      const entry = ui.filterInputs[id];
+      entry.input.addEventListener('input', () => {
+        const f = currentFilters();
+        f[id] = Number(entry.input.value);
+        f.preset = 'custom';
+        state.settings.filters = f;
+        entry.val.textContent = f[id] + entry.def.unit;
+        persist();
+        syncFilterButtons();
+        liveVideoUpdate();
+        updateStudioInfo();
+      });
+    });
+
+    ui.filterReset.addEventListener('click', () => {
+      applyFilterPreset('original');
+    });
+
+    // Timeline controls
+    ui.tlPlay.addEventListener('click', togglePlayback);
+    ui.tlDuration.addEventListener('change', () => {
+      const v = Number(ui.tlDuration.value);
+      setTotalDuration(isFinite(v) ? v : state.settings.duration, true);
+    });
+    ui.tlTrimReset.addEventListener('click', () => {
+      state.settings.trim = { start: 0, end: null };
+      persist();
+      liveVideoUpdate();
+      refreshControls();
+      updateStudioInfo();
+    });
+    ui.timelineTrack.addEventListener('pointerdown', onTimelinePointerDown);
+
+    ui.veZoomLayer.addEventListener('click', onVideoZoomLayerClick);
     ui.studioSave.addEventListener('click', onPrimaryAction);
     ui.studioCancel.addEventListener('click', closeStudio);
     ui.captureClose.addEventListener('click', () => {
@@ -682,7 +911,15 @@
       if (overlay.classList.contains('hidden')) return;
       if (ui.captureView && !ui.captureView.classList.contains('hidden')) return;
       clearTimeout(resizeTimer);
-      resizeTimer = setTimeout(rebuildPreview, 120);
+      resizeTimer = setTimeout(() => {
+        if (state.settings.kind === 'video') {
+          fitVideoCanvas();
+          drawNow();
+          syncTimelineVisuals();
+        } else {
+          rebuildPreview();
+        }
+      }, 120);
     });
   }
 
@@ -744,13 +981,20 @@
   }
 
   function onPrimaryAction() {
-    if (state.settings.kind === 'video') startVideo();
-    else captureImage();
+    if (state.settings.kind === 'video') {
+      if (ve.ready) startVideo();
+      else generateVideoPreview();
+    } else {
+      captureImage();
+    }
   }
 
   function refreshControls() {
     const s = state.settings;
     const isVideo = s.kind === 'video';
+
+    if (!isVideo && studioTab === 'filtros') studioTab = 'escena';
+    if (ui.railFiltros) ui.railFiltros.classList.toggle('hidden', !isVideo);
 
     ui.rail.querySelectorAll('button[data-rail]').forEach((b) => {
       b.classList.toggle('active', b.getAttribute('data-rail') === studioTab);
@@ -758,15 +1002,19 @@
     ui.panelEscena.classList.toggle('hidden', studioTab !== 'escena');
     ui.panelColores.classList.toggle('hidden', studioTab !== 'colores');
     ui.panelZoom.classList.toggle('hidden', studioTab !== 'zoom');
+    ui.panelFiltros.classList.toggle('hidden', studioTab !== 'filtros');
     if (studioTab === 'escena') {
       ui.panelTitle.textContent = 'Escena';
       ui.panelSub.textContent = 'Elige el tipo de escena y su formato.';
     } else if (studioTab === 'colores') {
       ui.panelTitle.textContent = 'Colores';
       ui.panelSub.textContent = 'Fondo s\u00F3lido, gradiente o una de las 14 im\u00E1genes.';
-    } else {
+    } else if (studioTab === 'zoom') {
       ui.panelTitle.textContent = 'Zoom';
       ui.panelSub.textContent = 'Puntos de zoom: acercar o alejar con suavidad.';
+    } else {
+      ui.panelTitle.textContent = 'Filtros';
+      ui.panelSub.textContent = 'Estilos y ajustes de color para el video.';
     }
     ui.panelBadge.textContent = isVideo ? 'Video' : 'Imagen';
 
@@ -775,7 +1023,7 @@
     });
     ui.imageSections.classList.toggle('hidden', isVideo);
     ui.videoSections.classList.toggle('hidden', !isVideo);
-    ui.studioSave.textContent = isVideo ? 'Generar video' : 'Guardar PNG';
+    ui.studioSave.textContent = isVideo ? (ve.ready ? 'Exportar video' : 'Generar video') : 'Guardar PNG';
 
     ui.aspectTabs.querySelectorAll('button').forEach((b) => {
       b.classList.toggle('active', b.getAttribute('data-aspect') === s.aspect);
@@ -814,12 +1062,59 @@
     const selected = backgrounds.find((b) => b.id === s.imageId);
     ui.bgName.textContent = selected ? 'Fondo: ' + selected.name : '';
 
+    syncFilterControls();
     renderZoomList();
     renderTimeline();
+    if (isVideo && ve.ready && ui.videoEditor && !ui.videoEditor.classList.contains('hidden')) {
+      buildZoomOverlay();
+      fitVideoCanvas();
+      drawNow();
+      syncTimelineVisuals();
+    }
+    updateStudioInfo();
+  }
+
+  function syncFilterControls() {
+    const f = currentFilters();
+    syncFilterButtons();
+    FILTER_DEFS.forEach((d) => {
+      const entry = ui.filterInputs[d.id];
+      if (!entry) return;
+      entry.input.value = String(f[d.id]);
+      entry.val.textContent = f[d.id] + d.unit;
+    });
+  }
+
+  function syncFilterButtons() {
+    const preset = currentFilters().preset;
+    ui.filterPresets.querySelectorAll('button[data-filter]').forEach((b) => {
+      b.classList.toggle('active', b.getAttribute('data-filter') === preset);
+    });
+  }
+
+  function applyFilterPreset(id) {
+    const preset = FILTER_PRESETS.find((p) => p.id === id);
+    if (!preset) return;
+    state.settings.filters = Object.assign({ preset: preset.id }, preset.v);
+    persist();
+    syncFilterControls();
+    liveVideoUpdate();
+    updateStudioInfo();
   }
 
   function normalizeHex(value, fallback) {
     return /^#[0-9a-fA-F]{6}$/.test(value || '') ? value : fallback;
+  }
+
+  function ensurePointTiming(i) {
+    const p = state.settings.zoomPoints[i];
+    if (!p) return null;
+    const eff = ve.plan && ve.plan.points[i];
+    if (p.start == null || p.dur == null) {
+      p.start = eff ? roundTo(eff.start, 0.1) : 0;
+      p.dur = eff ? roundTo(eff.dur, 0.1) : 2.4;
+    }
+    return p;
   }
 
   function renderZoomList() {
@@ -829,12 +1124,14 @@
     if (selectedZoom >= pts.length) selectedZoom = pts.length - 1;
     list.innerHTML = '';
     ui.zoomEmpty.classList.toggle('hidden', pts.length > 0);
+    const duration = ve.plan ? ve.plan.duration : Math.max(2, Number(state.settings.duration) || 12);
     pts.forEach((p, i) => {
       const dir = p.dir === 'out' ? 'out' : 'in';
+      const eff = ve.plan && ve.plan.points[i];
       const item = el('div', 'zoom-item' + (selectedZoom === i ? ' selected' : ''));
       const head = el('div', 'zoom-item-head');
       head.appendChild(el('span', 'zoom-dot', String(i + 1)));
-      head.appendChild(el('span', 'zoom-name', 'Punto ' + (i + 1)));
+      head.appendChild(el('span', 'zoom-name', 'Zoom ' + (i + 1)));
       const dirs = el('div', 'zoom-dir-group');
       [
         { id: 'in', label: 'Acercar' },
@@ -842,13 +1139,13 @@
       ].forEach((d) => {
         const b = el('button', 'zoom-dir' + (dir === d.id ? ' active' : ''), d.label);
         b.type = 'button';
-        b.title = d.id === 'in' ? 'Acerca la c\u00E1mara en este punto' : 'Empieza cerca y se aleja suavemente en este punto';
+        b.title = d.id === 'in' ? 'Acerca la c\u00E1mara en este punto' : 'Se acerca y luego se aleja con calma';
         b.addEventListener('click', (e) => {
           e.stopPropagation();
           p.dir = d.id;
           persist();
+          liveVideoUpdate();
           refreshControls();
-          rebuildPreview();
         });
         dirs.appendChild(b);
       });
@@ -863,13 +1160,15 @@
           selectedZoom = state.settings.zoomPoints.length - 1;
         }
         persist();
+        liveVideoUpdate();
         refreshControls();
-        rebuildPreview();
       });
       head.appendChild(del);
       item.appendChild(head);
 
+      // Intensity
       const body = el('div', 'zoom-item-body');
+      body.appendChild(el('span', 'zoom-label', 'Intensidad'));
       const range = document.createElement('input');
       range.type = 'range';
       range.min = '1.2';
@@ -883,68 +1182,355 @@
         val.textContent = p.zoom.toFixed(1) + '\u00D7';
         selectedZoom = i;
         persist();
-        const marker = ui.studioScaler.querySelector('.zoom-marker[data-idx="' + i + '"] .zm-text');
-        if (marker) marker.textContent = (dir === 'out' ? '\u2212' : '') + p.zoom.toFixed(1) + '\u00D7';
-        const card = ui.timelineCards.querySelector('.tl-card[data-idx="' + i + '"] b');
-        if (card) card.textContent = p.zoom.toFixed(1) + '\u00D7';
-        ui.studioScaler.querySelectorAll('.zoom-marker').forEach((m, mi) => {
-          m.classList.toggle('selected', mi === selectedZoom);
-        });
-        list.querySelectorAll('.zoom-item').forEach((it, ii) => it.classList.toggle('selected', ii === selectedZoom));
+        liveVideoUpdate();
         updateStudioInfo();
       });
       body.appendChild(range);
       body.appendChild(val);
       item.appendChild(body);
+
+      if (ve.ready && eff) {
+        // Time (when the zoom happens)
+        const start0 = eff.start;
+        const dur0 = eff.dur;
+        const rowT = el('div', 'zoom-item-body');
+        rowT.appendChild(el('span', 'zoom-label', 'Tiempo'));
+        const rT = document.createElement('input');
+        rT.type = 'range';
+        rT.min = '0';
+        rT.max = String(duration);
+        rT.step = '0.1';
+        rT.value = String(start0);
+        rT.title = 'Momento en que empieza el zoom';
+        const vT = el('span', 'zoom-val', start0.toFixed(1) + ' s');
+        rT.addEventListener('input', () => {
+          const q = ensurePointTiming(i);
+          if (!q) return;
+          q.dur = clampNum(q.dur, 0.6, duration);
+          q.start = roundTo(clampNum(Number(rT.value), 0, Math.max(0, duration - q.dur)), 0.1);
+          vT.textContent = q.start.toFixed(1) + ' s';
+          selectedZoom = i;
+          persist();
+          liveVideoUpdate();
+        });
+        rowT.appendChild(rT);
+        rowT.appendChild(vT);
+        item.appendChild(rowT);
+
+        // Duration (how long the zoom envelope lasts)
+        const rowD = el('div', 'zoom-item-body');
+        rowD.appendChild(el('span', 'zoom-label', 'Duraci\u00F3n'));
+        const rD = document.createElement('input');
+        rD.type = 'range';
+        rD.min = '0.6';
+        rD.max = String(Math.max(0.6, Math.min(8, duration)));
+        rD.step = '0.1';
+        rD.value = String(Math.min(dur0, Math.max(0.6, Math.min(8, duration))));
+        rD.title = 'Cu\u00E1nto dura el zoom (entrada + mantenimiento + salida)';
+        const vD = el('span', 'zoom-val', dur0.toFixed(1) + ' s');
+        rD.addEventListener('input', () => {
+          const q = ensurePointTiming(i);
+          if (!q) return;
+          q.start = clampNum(q.start, 0, Math.max(0, duration - 0.6));
+          q.dur = roundTo(clampNum(Number(rD.value), 0.6, Math.max(0.6, duration - q.start)), 0.1);
+          vD.textContent = q.dur.toFixed(1) + ' s';
+          selectedZoom = i;
+          persist();
+          liveVideoUpdate();
+        });
+        rowD.appendChild(rD);
+        rowD.appendChild(vD);
+        item.appendChild(rowD);
+      }
+
       item.addEventListener('click', () => {
         if (selectedZoom === i) return;
         selectedZoom = i;
+        persist();
         refreshControls();
-        rebuildPreview();
+        buildZoomOverlay();
+        drawNow();
+        updateStudioInfo();
       });
       list.appendChild(item);
     });
   }
 
+  function fmtTime(sec) {
+    const v = Math.max(0, Number(sec) || 0);
+    const m = Math.floor(v / 60);
+    const r = v - m * 60;
+    return m + ':' + (r < 10 ? '0' : '') + r.toFixed(1);
+  }
+
+  function trimRange() {
+    const s = state.settings;
+    const duration = Math.max(2, Number(s.duration) || 12);
+    let start = s.trim && s.trim.start != null ? Number(s.trim.start) : 0;
+    let end = s.trim && s.trim.end != null ? Number(s.trim.end) : duration;
+    if (!isFinite(start)) start = 0;
+    if (!isFinite(end)) end = duration;
+    start = clampNum(start, 0, duration);
+    end = clampNum(end, 0, duration);
+    const minLen = Math.min(1, duration);
+    if (end - start < minLen) {
+      if (end >= duration - 0.001) start = Math.max(0, duration - minLen);
+      end = Math.min(duration, start + minLen);
+    }
+    return { start, end, duration };
+  }
+
+  function clampTrimState() {
+    const r = trimRange();
+    if (!state.settings.trim) state.settings.trim = { start: 0, end: null };
+    state.settings.trim.start = Math.round(r.start * 10) / 10;
+    state.settings.trim.end = Math.round(r.end * 10) / 10;
+    const pts = state.settings.zoomPoints || [];
+    pts.forEach((p) => {
+      if (p.start != null) {
+        p.dur = clampNum(Number(p.dur) || 2.4, 0.6, r.duration);
+        p.start = roundTo(clampNum(Number(p.start), 0, Math.max(0, r.duration - p.dur)), 0.1);
+      }
+    });
+  }
+
+  function setTotalDuration(value, fromTimeline) {
+    const old = Math.max(2, Number(state.settings.duration) || 12);
+    const duration = Math.round(clampNum(Number(value) || old, 2, 60));
+    if (duration === old) {
+      if (fromTimeline) {
+        ui.tlDuration.value = String(duration);
+        syncTimelineVisuals();
+      }
+      return;
+    }
+    const wasFull = !state.settings.trim || state.settings.trim.start <= 0.05 && (state.settings.trim.end == null || state.settings.trim.end >= old - 0.05);
+    state.settings.duration = duration;
+    if (wasFull) {
+      state.settings.trim = { start: 0, end: null };
+    } else {
+      const tr = state.settings.trim;
+      tr.start = clampNum(Number(tr.start) || 0, 0, duration - 1);
+      tr.end = clampNum(tr.end != null ? Number(tr.end) : duration, tr.start + 1, duration);
+    }
+    clampTrimState();
+    const tr2 = trimRange();
+    if (tr2.start <= 0.001 && tr2.end >= duration - 0.001) {
+      state.settings.trim = { start: 0, end: null };
+    } else {
+      state.settings.trim.end = tr2.end;
+    }
+    if (ve.plan) {
+      ve.t = clampNum(ve.t, 0, duration);
+      if (ve.playing) stopPlayback();
+    }
+    persist();
+    if (!fromTimeline) {
+      ui.vidDuration.value = String(duration);
+      ui.vidDurationVal.textContent = duration + ' s';
+    }
+    liveVideoUpdate();
+    refreshControls();
+    updateStudioInfo();
+  }
+
   function renderTimeline() {
     if (!ui.timeline) return;
     const s = state.settings;
-    const pts = s.zoomPoints || [];
-    ui.timeline.classList.toggle('hidden', s.kind !== 'video');
-    if (s.kind !== 'video') return;
-    ui.timelineText.textContent =
-      s.duration +
-      ' s \u00B7 scroll completo' +
-      (pts.length ? ' \u00B7 ' + pts.length + (pts.length === 1 ? ' zoom' : ' zooms') : '');
+    const isVideo = s.kind === 'video';
+    const show = isVideo && ve.ready;
+    ui.timeline.classList.toggle('hidden', !show);
+    if (!show) return;
+    const plan = ve.plan;
+    const duration = plan ? plan.duration : Math.max(2, Number(s.duration) || 12);
+    const pts = plan ? plan.points : [];
+    ui.tlDuration.value = String(Math.round(duration));
+    ui.tlPlay.textContent = ve.playing ? '\u23F8' : '\u25B6';
+    ui.tlPlay.classList.toggle('playing', ve.playing);
+
+    // ruler ticks
+    ui.tlRuler.innerHTML = '';
+    const step = duration <= 10 ? 1 : duration <= 24 ? 2 : 5;
+    for (let sec = 0; sec <= duration + 0.001; sec += step) {
+      const tick = el('span', 'tl-tick');
+      tick.style.left = (sec / duration) * 100 + '%';
+      tick.appendChild(el('i', '', String(sec)));
+      ui.tlRuler.appendChild(tick);
+    }
+
     const cards = ui.timelineCards;
     cards.innerHTML = '';
     if (!pts.length) {
-      cards.appendChild(el('div', 'tl-empty', 'Haz clic en la vista previa para a\u00F1adir un punto de zoom'));
-      return;
+      cards.appendChild(el('div', 'tl-empty', 'Haz clic sobre la ventana en la vista previa para a\u00F1adir un zoom en ese momento'));
     }
     pts.forEach((p, i) => {
-      const { fy } = zoomPointXY(p);
       const dir = p.dir === 'out' ? 'out' : 'in';
-      const card = el(
-        'button',
-        'tl-card' + (selectedZoom === i ? ' selected' : '') + (dir === 'out' ? ' out' : '')
-      );
-      card.type = 'button';
-      card.setAttribute('data-idx', String(i));
-      card.style.left = Math.min(93, Math.max(7, fy * 100)) + '%';
-      card.appendChild(el('span', 'tl-card-title', 'Zoom'));
-      const meta = el('span', 'tl-card-meta');
-      meta.appendChild(el('b', '', Number(p.zoom).toFixed(1) + '\u00D7'));
-      meta.appendChild(document.createTextNode(' \u00B7 ' + (dir === 'out' ? 'Alejar' : 'Acercar')));
-      card.appendChild(meta);
-      card.appendChild(el('span', 'tl-card-num', String(i + 1)));
-      card.addEventListener('click', () => {
-        selectedZoom = i;
-        refreshControls();
-        rebuildPreview();
-      });
-      cards.appendChild(card);
+      const clip = el('div', 'tl-clip' + (selectedZoom === i ? ' selected' : '') + (dir === 'out' ? ' out' : ''));
+      clip.setAttribute('data-idx', String(i));
+      clip.style.left = (p.start / duration) * 100 + '%';
+      clip.style.width = Math.max(0.001, p.dur / duration) * 100 + '%';
+      const hL = el('span', 'tl-clip-handle left');
+      hL.title = 'Arrastra para cambiar la duraci\u00F3n';
+      const hR = el('span', 'tl-clip-handle right');
+      hR.title = 'Arrastra para cambiar la duraci\u00F3n';
+      clip.appendChild(hL);
+      clip.appendChild(el('span', 'tl-clip-num', String(i + 1)));
+      clip.appendChild(el('span', 'tl-clip-label', Number(p.zoom).toFixed(1) + '\u00D7'));
+      clip.appendChild(hR);
+      clip.title =
+        'Zoom ' + (i + 1) + ' \u00B7 ' + (dir === 'out' ? 'Alejar' : 'Acercar') + ' \u00B7 ' + p.dur.toFixed(1) + ' s\nArrastra para moverlo en el tiempo; los bordes cambian su duraci\u00F3n.';
+      cards.appendChild(clip);
     });
+    ui.timelineText.textContent = pts.length ? pts.length + (pts.length === 1 ? ' zoom' : ' zooms') : 'Sin zooms';
+    syncTimelineVisuals();
+  }
+
+  function syncTimelineVisuals() {
+    if (!ui.timeline || ui.timeline.classList.contains('hidden')) return;
+    const plan = ve.plan;
+    if (!plan) return;
+    const duration = plan.duration;
+    const trim = plan.trim;
+    const pct = (v) => Math.min(100, Math.max(0, (v / duration) * 100)) + '%';
+    ui.tlDimLeft.style.width = pct(trim.start);
+    ui.tlDimRight.style.width = pct(duration - trim.end);
+    ui.tlTrimStart.style.left = pct(trim.start);
+    ui.tlTrimEnd.style.left = pct(trim.end);
+    ui.tlPlayhead.style.left = pct(ve.t);
+    const trimmed = trim.end - trim.start < duration - 0.05;
+    ui.tlTrimInfo.textContent = trimmed
+      ? 'Recorte: ' + trim.start.toFixed(1) + ' s \u2013 ' + trim.end.toFixed(1) + ' s (' + (trim.end - trim.start).toFixed(1) + ' s)'
+      : 'Recorte: completo (' + duration.toFixed(1) + ' s)';
+    ui.tlTrimReset.classList.toggle('hidden', !trimmed);
+    ui.tlTime.textContent = fmtTime(ve.t) + ' / ' + fmtTime(duration);
+    ui.tlDuration.value = String(Math.round(duration));
+    ui.tlPlay.textContent = ve.playing ? '\u23F8' : '\u25B6';
+    ui.tlPlay.classList.toggle('playing', ve.playing);
+    ui.timelineCards.querySelectorAll('.tl-clip').forEach((clip) => {
+      const i = Number(clip.getAttribute('data-idx'));
+      const p = plan.points[i];
+      if (!p) return;
+      clip.style.left = pct(p.start);
+      clip.style.width = pct(Math.max(0.05, p.dur));
+      const lab = clip.querySelector('.tl-clip-label');
+      if (lab) lab.textContent = Number(p.zoom).toFixed(1) + '\u00D7';
+      clip.classList.toggle('selected', selectedZoom === i);
+    });
+    positionZoomOverlay();
+  }
+
+  function setClipSelectionDom(idx) {
+    ui.timelineCards.querySelectorAll('.tl-clip').forEach((c) => {
+      c.classList.toggle('selected', Number(c.getAttribute('data-idx')) === idx);
+    });
+    ui.zoomList.querySelectorAll('.zoom-item').forEach((it, ii) => it.classList.toggle('selected', ii === idx));
+    ui.veZoomLayer.querySelectorAll('.zoom-marker').forEach((m) => {
+      m.classList.toggle('selected', Number(m.getAttribute('data-idx')) === idx);
+    });
+  }
+
+  function onTimelinePointerDown(e) {
+    if (e.button !== 0 || !ve.ready || !ve.plan) return;
+    const plan = ve.plan;
+    const rect = ui.timelineTrack.getBoundingClientRect();
+    if (!rect.width) return;
+    const xToTime = (clientX) => clampNum((clientX - rect.left) / rect.width, 0, 1) * plan.duration;
+    const clipEl = e.target.closest ? e.target.closest('.tl-clip') : null;
+    const tStartEl = e.target.closest ? e.target.closest('#tl-trim-start') : null;
+    const tEndEl = e.target.closest ? e.target.closest('#tl-trim-end') : null;
+
+    e.preventDefault();
+    stopPlayback();
+
+    if (clipEl) {
+      const idx = Number(clipEl.getAttribute('data-idx'));
+      const raw = state.settings.zoomPoints[idx];
+      const eff = plan.points[idx];
+      if (!raw || !eff) return;
+      selectedZoom = idx;
+      setClipSelectionDom(idx);
+      const isLeft = !!e.target.closest('.tl-clip-handle.left');
+      const isRight = !!e.target.closest('.tl-clip-handle.right');
+      const mode = isLeft ? 'resize-l' : isRight ? 'resize-r' : 'move';
+      const startX = e.clientX;
+      const start0 = eff.start;
+      const dur0 = eff.dur;
+      let moved = false;
+      const onMove = (ev) => {
+        const dt = ((ev.clientX - startX) / rect.width) * plan.duration;
+        if (Math.abs(ev.clientX - startX) > 2) moved = true;
+        raw.start = roundTo(start0, 0.1);
+        raw.dur = roundTo(dur0, 0.1);
+        if (mode === 'move') {
+          raw.start = roundTo(clampNum(start0 + dt, 0, Math.max(0, plan.duration - raw.dur)), 0.1);
+        } else if (mode === 'resize-r') {
+          raw.dur = roundTo(clampNum(dur0 + dt, 0.6, Math.max(0.6, plan.duration - raw.start)), 0.1);
+        } else {
+          const minStart = Math.max(0, start0 + dur0 - Math.min(8, plan.duration));
+          const ns = roundTo(clampNum(start0 + dt, minStart, start0 + dur0 - 0.6), 0.1);
+          raw.dur = roundTo(clampNum(dur0 + (start0 - ns), 0.6, Math.min(8, plan.duration)), 0.1);
+          raw.start = roundTo(clampNum(ns, 0, Math.max(0, plan.duration - raw.dur)), 0.1);
+        }
+        liveVideoUpdate();
+      };
+      const onUp = () => {
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onUp);
+        persist();
+        if (moved) {
+          liveVideoUpdate();
+          refreshControls();
+        } else {
+          updateStudioInfo();
+        }
+      };
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onUp);
+      return;
+    }
+
+    if (tStartEl || tEndEl) {
+      const tr = plan.trim;
+      const base = { start: tr.start, end: tr.end };
+      const onMove = (ev) => {
+        const t = roundTo(xToTime(ev.clientX), 0.1);
+        if (tStartEl) {
+          const end = base.end;
+          state.settings.trim = { start: clampNum(t, 0, end - 1), end };
+        } else {
+          const start = base.start;
+          state.settings.trim = { start, end: clampNum(t, start + 1, plan.duration) };
+        }
+        liveVideoUpdate();
+      };
+      const onUp = () => {
+        window.removeEventListener('pointermove', onMove);
+        window.removeEventListener('pointerup', onUp);
+        clampTrimState();
+        persist();
+        liveVideoUpdate();
+        refreshControls();
+      };
+      window.addEventListener('pointermove', onMove);
+      window.addEventListener('pointerup', onUp);
+      return;
+    }
+
+    // Scrub on the track
+    const scrub = (ev) => {
+      ve.t = clampNum(xToTime(ev.clientX), 0, plan.duration);
+      drawNow();
+      syncTimelineVisuals();
+    };
+    scrub(e);
+    const onMove = (ev) => scrub(ev);
+    const onUp = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+      updateStudioInfo();
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
   }
 
   function updateStudioInfo() {
@@ -954,30 +1540,45 @@
     if (s.kind === 'video') {
       const d = videoDims();
       const count = (s.zoomPoints || []).length;
+      const tr = trimRange();
+      const trimmed = tr.end - tr.start < tr.duration - 0.05;
+      const f = currentFilters();
+      const preset = FILTER_PRESETS.find((p) => p.id === f.preset);
+      let filterText = '';
+      if (preset && preset.id !== 'original') filterText = ' \u00B7 filtro ' + preset.name;
+      else if (f.preset === 'custom') filterText = ' \u00B7 filtro personalizado';
       text =
         'Video ' +
         s.aspect +
-        ' · ' +
+        ' \u00B7 ' +
         d.w +
-        '×' +
+        '\u00D7' +
         d.h +
-        ' · ' +
+        ' \u00B7 ' +
         s.fps +
-        ' fps · ' +
-        s.duration +
-        ' s · ' +
-        (count ? count + (count === 1 ? ' zoom' : ' zooms') : 'sin zoom');
+        ' fps \u00B7 ' +
+        tr.duration +
+        ' s \u00B7 ' +
+        (count ? count + (count === 1 ? ' zoom' : ' zooms') : 'sin zoom') +
+        (trimmed ? ' \u00B7 recorte ' + (tr.end - tr.start).toFixed(1) + ' s' : '') +
+        filterText +
+        (ve.ready ? '' : ' \u00B7 vista previa sin generar');
       disabled = !currentFormat();
-      if (disabled) text = 'Este entorno no soporta grabación de video';
+      if (disabled) text = 'Este entorno no soporta grabaci\u00F3n de video';
+      ui.studioSave.textContent = ve.ready ? 'Exportar video' : 'Generar video';
     } else if (s.mode === 'window') {
-      text = 'Captura de ventana · parte principal del documento';
+      text = 'Captura de ventana \u00B7 parte principal del documento';
+      ui.studioSave.textContent = 'Guardar PNG';
     } else if (s.mode === 'full') {
       text = 'Documento completo';
+      ui.studioSave.textContent = 'Guardar PNG';
     } else if (state.crop && state.crop.w >= 24 && state.crop.h >= 24) {
-      text = 'Recorte seleccionado: ' + Math.round(state.crop.w) + ' × ' + Math.round(state.crop.h) + ' px';
+      text = 'Recorte seleccionado: ' + Math.round(state.crop.w) + ' \u00D7 ' + Math.round(state.crop.h) + ' px';
+      ui.studioSave.textContent = 'Guardar PNG';
     } else {
-      text = 'Arrastra un recuadro sobre la vista previa para elegir el área a capturar';
+      text = 'Arrastra un recuadro sobre la vista previa para elegir el \u00E1rea a capturar';
       disabled = true;
+      ui.studioSave.textContent = 'Guardar PNG';
     }
     ui.studioInfo.textContent = text;
     ui.studioSave.disabled = disabled || capturing;
@@ -1153,16 +1754,32 @@
 
   function rebuildPreview() {
     if (!studioBuilt) return;
+    const isVideo = state.settings.kind === 'video';
+    if (studioTab === 'filtros' && !isVideo) studioTab = 'escena';
+    if (ui.railFiltros) ui.railFiltros.classList.toggle('hidden', !isVideo);
+    ui.studioScroll.classList.toggle('hidden', isVideo);
+    ui.videoEditor.classList.toggle('hidden', !isVideo);
+    ui.veEmpty.classList.toggle('hidden', ve.ready);
+    ui.veWrap.classList.toggle('hidden', !ve.ready);
+    ui.timeline.classList.toggle('hidden', !isVideo || !ve.ready);
+    if (isVideo) {
+      if (ve.ready) {
+        fitVideoCanvas();
+        buildZoomOverlay();
+        drawNow();
+        refreshVideoStage();
+      } else {
+        buildZoomOverlay();
+      }
+      updateStudioInfo();
+      return;
+    }
     const scroll = ui.studioScroll;
     ui.studioScaler.innerHTML = '';
     const poster = buildPoster();
     ui.studioScaler.appendChild(poster);
-    if (state.settings.kind === 'video') {
-      attachZoomLayer(poster);
-    } else {
-      layoutPoster(poster);
-      if (state.settings.mode === 'crop') attachCropLayer(poster);
-    }
+    layoutPoster(poster);
+    if (state.settings.mode === 'crop') attachCropLayer(poster);
 
     const available = Math.max(320, scroll.clientWidth - 56);
     const zoom = Math.min(1, available / poster.offsetWidth);
@@ -1176,7 +1793,9 @@
   function openStudio() {
     if (!ready || capturing) return;
     flushEdit();
-    render(editorEl.value);
+    const text = editorEl.value;
+    render(text);
+    if (ve.ready && ve.text !== text) resetVideoEditor();
     if (overlayTimer) {
       clearTimeout(overlayTimer);
       overlayTimer = null;
@@ -1200,6 +1819,28 @@
     ui.captureClose.textContent = 'Volver';
   }
 
+  function restoreVideoCanvas() {
+    if (!studioBuilt || !ui.videoCanvas || !ui.veCanvasBox) return;
+    if (ui.videoCanvas.parentNode !== ui.veCanvasBox) {
+      ui.veCanvasBox.insertBefore(ui.videoCanvas, ui.veZoomLayer || null);
+      ui.videoCanvas.style.width = '';
+      ui.videoCanvas.style.height = '';
+    }
+  }
+
+  function resetVideoEditor() {
+    stopPlayback();
+    ve.ready = false;
+    ve.plan = null;
+    ve.windowCanvas = null;
+    ve.bgImg = null;
+    ve.bgKey = null;
+    ve.t = 0;
+    ve.text = null;
+    if (ui.veZoomLayer) ui.veZoomLayer.innerHTML = '';
+    if (ui.timeline) ui.timeline.classList.add('hidden');
+  }
+
   function closeStudio() {
     if (overlayTimer) {
       clearTimeout(overlayTimer);
@@ -1211,8 +1852,10 @@
         currentRecorder.stop();
       } catch (_) {}
     }
+    stopPlayback();
     overlay.classList.add('hidden');
     if (studioBuilt) {
+      restoreVideoCanvas();
       resetCapturePill();
       ui.captureStage.innerHTML = '';
       ui.studioScaler.innerHTML = '';
@@ -1228,6 +1871,7 @@
   function backToStudio() {
     if (!studioBuilt) return;
     resetCapturePill();
+    restoreVideoCanvas();
     ui.captureView.classList.add('hidden');
     ui.captureView.classList.remove('video-mode');
     ui.captureStage.innerHTML = '';
@@ -1236,7 +1880,14 @@
     capturing = false;
     btnImage.disabled = false;
     ui.studioSave.disabled = false;
-    updateStudioInfo();
+    if (state.settings.kind === 'video' && ve.ready) {
+      fitVideoCanvas();
+      buildZoomOverlay();
+      drawNow();
+      refreshVideoStage();
+    } else {
+      updateStudioInfo();
+    }
   }
 
   function showCapturePill(text, showBack) {
@@ -1393,24 +2044,45 @@
       return (lo + hi) / 2;
     };
 
-    const clampN = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
-    const rampIn = clampN(duration * 0.09, 0.6, 1.0);
-    const hold = clampN(duration * 0.1, 0.9, 1.4);
-    const rampOut = clampN(duration * 0.1, 0.7, 1.1);
-
-    const points = (s.zoomPoints || []).map((p) => {
+    const defaultDur = roundTo(clampNum(duration * 0.3, 1.2, 3.0), 0.1);
+    const points = (s.zoomPoints || []).map((p, idx) => {
       const { fx, fy } = zoomPointXY(p);
-      const sf = D > 0 ? Math.min(1, Math.max(0, (topPad + fy * winH - dims.h / 2) / D)) : fy;
-      const screenY = topPad + fy * winH - sf * D;
+      const dir = p.dir === 'out' ? 'out' : 'in';
+      const ratios = dir === 'out' ? [0.28, 0.14, 0.58] : [0.38, 0.24, 0.38];
+      let start;
+      let dur;
+      if (p.start != null && p.dur != null) {
+        dur = clampNum(Number(p.dur) || defaultDur, 0.6, duration);
+        start = clampNum(Number(p.start) || 0, 0, Math.max(0, duration - dur));
+      } else {
+        // Legacy points (without explicit timing): derive from the scroll position.
+        const sf = D > 0 ? clampNum((topPad + fy * winH - dims.h / 2) / D, 0, 1) : fy;
+        const trig = timeAtProgress(sf);
+        dur = clampNum(duration * 0.29, 1.4, 3.4);
+        start = clampNum(p.dir === 'out' ? trig - dur : trig - dur * 0.19, 0, Math.max(0, duration - dur));
+      }
+      const anchorFrac = ratios[0] + ratios[1] * 0.5;
+      const anchorT = start + dur * anchorFrac;
+      const progressA = ease(clampNum(anchorT / duration, 0, 1));
+      const winTopA = topPad - progressA * D;
       return {
-        zoom: Math.min(2.6, Math.max(1.1, Number(p.zoom) || 1.6)),
-        trigger: timeAtProgress(sf),
-        dir: p.dir === 'out' ? 'out' : 'in',
-        ax: Math.min(dims.w, Math.max(0, winX + fx * winW)),
-        ay: Math.min(dims.h, Math.max(0, screenY))
+        idx,
+        fx,
+        fy,
+        zoom: Math.min(2.6, Math.max(1.2, Number(p.zoom) || 1.8)),
+        dir,
+        start,
+        dur,
+        rIn: ratios[0],
+        hold: ratios[1],
+        rOut: ratios[2],
+        ax: clampNum(winX + fx * winW, 0, dims.w),
+        ay: clampNum(winTopA + fy * winH, 0, dims.h)
       };
     });
 
+    const tr = trimRange();
+    const filters = currentFilters();
     const colors = Array.isArray(s.colors) ? s.colors : DEFAULT_SETTINGS.colors;
     return {
       dims,
@@ -1429,10 +2101,42 @@
       topPad,
       D,
       points,
-      rampIn,
-      hold,
-      rampOut
+      filters,
+      trim: { start: tr.start, end: tr.end }
     };
+  }
+
+  function computeZoomState(plan, t) {
+    const dims = plan.dims;
+    let zoom = 1;
+    let wSum = 0;
+    let ax = 0;
+    let ay = 0;
+    for (const p of plan.points) {
+      const x = (t - p.start) / p.dur;
+      if (x <= 0 || x >= 1) continue;
+      let k = 0;
+      if (x < p.rIn) k = x / p.rIn;
+      else if (x < p.rIn + p.hold) k = 1;
+      else k = 1 - (x - p.rIn - p.hold) / p.rOut;
+      k = Math.min(1, Math.max(0, k));
+      const sm = k * k * k * (k * (k * 6 - 15) + 10);
+      const z = 1 + (p.zoom - 1) * sm;
+      if (z <= 1.0005) continue;
+      const w = Math.max(0.0001, z - 1);
+      if (z > zoom) zoom = z;
+      ax += (p.ax - dims.w / 2) * w;
+      ay += (p.ay - dims.h / 2) * w;
+      wSum += w;
+    }
+    if (wSum > 0) {
+      ax = dims.w / 2 + ax / wSum;
+      ay = dims.h / 2 + ay / wSum;
+    } else {
+      ax = dims.w / 2;
+      ay = dims.h / 2;
+    }
+    return { zoom, ax, ay };
   }
 
   function drawGradientBackground(ctx, w, h, colors, angleDeg) {
@@ -1482,47 +2186,21 @@
   }
 
   function drawVideoFrame(ctx, plan, t) {
-    const { dims, duration, ease } = plan;
-    const progress = ease(Math.min(1, Math.max(0, t / duration)));
+    const dims = plan.dims;
+    const duration = plan.duration;
+    const time = Math.min(duration, Math.max(0, t));
+    const progress = plan.ease(Math.min(1, Math.max(0, time / duration)));
+    const f = plan.filters || currentFilters();
     ctx.save();
-    drawVideoBackground(ctx, plan, t);
+    const css = filterCss(f, dims.h / 1100);
+    if (css) ctx.filter = css;
+    drawVideoBackground(ctx, plan, time);
 
-    let zoom = 1;
-    let wSum = 0;
-    let ax = 0;
-    let ay = 0;
-    for (const p of plan.points) {
-      const d = p.dir === 'out' ? p.trigger - t : t - p.trigger;
-      let k = 0;
-      if (d >= 0 && d <= plan.rampIn) k = d / plan.rampIn;
-      else if (d > plan.rampIn && d <= plan.rampIn + plan.hold) k = 1;
-      else if (d > plan.rampIn + plan.hold && d <= plan.rampIn + plan.hold + plan.rampOut) {
-        k = 1 - (d - plan.rampIn - plan.hold) / plan.rampOut;
-      }
-      if (k > 0) {
-        const x = Math.min(1, Math.max(0, k));
-        const smooth = x * x * x * (x * (x * 6 - 15) + 10);
-        const z = 1 + (p.zoom - 1) * smooth;
-        const w = Math.max(0.0001, z - 1);
-        if (z > zoom) zoom = z;
-        ax += (p.ax - dims.w / 2) * w;
-        ay += (p.ay - dims.h / 2) * w;
-        wSum += w;
-      }
-    }
-
-    if (wSum > 0) {
-      ax = dims.w / 2 + ax / wSum;
-      ay = dims.h / 2 + ay / wSum;
-    } else {
-      ax = dims.w / 2;
-      ay = dims.h / 2;
-    }
-
-    if (zoom > 1.001) {
-      ctx.translate(ax, ay);
-      ctx.scale(zoom, zoom);
-      ctx.translate(-ax, -ay);
+    const zs = computeZoomState(plan, time);
+    if (zs.zoom > 1.001) {
+      ctx.translate(zs.ax, zs.ay);
+      ctx.scale(zs.zoom, zs.zoom);
+      ctx.translate(-zs.ax, -zs.ay);
     }
     const winTop = plan.topPad - progress * plan.D;
     ctx.imageSmoothingEnabled = true;
@@ -1538,58 +2216,362 @@
       plan.winW,
       plan.winH
     );
+    ctx.filter = 'none';
     ctx.restore();
+
+    if (f.vignette > 0) {
+      const cx = dims.w / 2;
+      const cy = dims.h / 2;
+      const g = ctx.createRadialGradient(cx, cy, Math.min(dims.w, dims.h) * 0.28, cx, cy, Math.hypot(dims.w, dims.h) * 0.56);
+      g.addColorStop(0, 'rgba(0,0,0,0)');
+      g.addColorStop(1, 'rgba(0,0,0,' + (f.vignette / 100).toFixed(3) + ')');
+      ctx.save();
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, dims.w, dims.h);
+      ctx.restore();
+    }
+  }
+
+  // ---------- Video editor (live preview, timeline, trim, filters) ----------
+  function stopPlayback() {
+    ve.playing = false;
+    if (ve.raf) {
+      cancelAnimationFrame(ve.raf);
+      ve.raf = 0;
+    }
+    ve.lastTs = 0;
+  }
+
+  function togglePlayback() {
+    if (!ve.ready || !ve.plan) return;
+    if (ve.playing) {
+      stopPlayback();
+      syncTimelineVisuals();
+      return;
+    }
+    const trim = ve.plan.trim;
+    if (ve.t < trim.start || ve.t >= trim.end - 0.03) ve.t = trim.start;
+    ve.playing = true;
+    ve.lastTs = 0;
+    syncTimelineVisuals();
+    const step = (ts) => {
+      if (!ve.playing) return;
+      if (ve.lastTs) {
+        const dt = Math.min(0.1, (ts - ve.lastTs) / 1000);
+        ve.t += dt;
+      }
+      ve.lastTs = ts;
+      const tr = ve.plan ? ve.plan.trim : { start: 0, end: state.settings.duration };
+      if (ve.t >= tr.end) {
+        ve.t = tr.end;
+        stopPlayback();
+        drawNow();
+        syncTimelineVisuals();
+        updateStudioInfo();
+        return;
+      }
+      drawNow();
+      syncTimelineVisuals();
+      ve.raf = requestAnimationFrame(step);
+    };
+    ve.raf = requestAnimationFrame(step);
+  }
+
+  function drawNow() {
+    if (!ve.ready || !ve.plan || !ui.videoCanvas) return;
+    const ctx = ui.videoCanvas.getContext('2d');
+    drawVideoFrame(ctx, ve.plan, ve.t);
+    positionZoomOverlay();
+  }
+
+  function fitVideoCanvas() {
+    if (!ve.ready || !ve.plan || !ui.videoEditor || ui.videoEditor.classList.contains('hidden')) return;
+    const dims = ve.plan.dims;
+    const boxW = Math.max(80, ui.videoEditor.clientWidth - 40);
+    const boxH = Math.max(80, ui.videoEditor.clientHeight - 28);
+    const scale = Math.min(boxW / dims.w, boxH / dims.h);
+    const w = Math.max(40, Math.floor(dims.w * scale));
+    const h = Math.max(40, Math.floor(dims.h * scale));
+    ui.videoCanvas.style.width = w + 'px';
+    ui.videoCanvas.style.height = h + 'px';
+    ui.veCanvasBox.style.width = w + 'px';
+    ui.veCanvasBox.style.height = h + 'px';
+    ve.viewScale = w / dims.w;
+    positionZoomOverlay();
+  }
+
+  function computeZoomStateAtCurrent() {
+    return computeZoomState(ve.plan, ve.t);
+  }
+
+  function positionZoomOverlay() {
+    if (!ve.ready || !ve.plan || !ui.veZoomLayer) return;
+    const plan = ve.plan;
+    const displayed = ui.videoCanvas.clientWidth;
+    const scale = displayed ? displayed / plan.dims.w : ve.viewScale || 1;
+    const progress = plan.ease(Math.min(1, Math.max(0, ve.t / plan.duration)));
+    const winTop = plan.topPad - progress * plan.D;
+    const zs = computeZoomState(plan, ve.t);
+    ui.veZoomLayer.querySelectorAll('.zoom-marker').forEach((m) => {
+      const i = Number(m.getAttribute('data-idx'));
+      const p = plan.points[i];
+      if (!p) return;
+      const active = ve.t >= p.start - 0.0001 && ve.t <= p.start + p.dur + 0.0001;
+      m.style.display = active || selectedZoom === i ? '' : 'none';
+      m.classList.toggle('muted', !active);
+      m.classList.toggle('selected', selectedZoom === i);
+      const ox = plan.winX + p.fx * plan.winW;
+      const oy = winTop + p.fy * plan.winH;
+      let sx = ox;
+      let sy = oy;
+      if (zs.zoom > 1.0001) {
+        sx = zs.ax + (ox - zs.ax) * zs.zoom;
+        sy = zs.ay + (oy - zs.ay) * zs.zoom;
+      }
+      m.style.left = sx * scale + 'px';
+      m.style.top = sy * scale + 'px';
+    });
+  }
+
+  function buildZoomOverlay() {
+    if (!ui.veZoomLayer) return;
+    ui.veZoomLayer.innerHTML = '';
+    const plan = ve.plan;
+    if (!ve.ready || !plan) return;
+    plan.points.forEach((p, i) => {
+      const isOut = p.dir === 'out';
+      const marker = el('div', 'zoom-marker' + (selectedZoom === i ? ' selected' : '') + (isOut ? ' out' : ''));
+      marker.setAttribute('data-idx', String(i));
+      marker.appendChild(el('span', 'zm-dot', String(i + 1)));
+      marker.appendChild(el('span', 'zm-text', (isOut ? '\u2212' : '') + Number(p.zoom).toFixed(1) + '\u00D7'));
+      marker.addEventListener('pointerdown', (e) => {
+        if (e.button !== 0) return;
+        e.preventDefault();
+        e.stopPropagation();
+        selectedZoom = i;
+        let moved = false;
+        const move = (ev) => {
+          const raw = state.settings.zoomPoints[i];
+          if (!raw) return;
+          const b = ui.videoCanvas.getBoundingClientRect();
+          const sc = b.width / plan.dims.w;
+          if (!sc) return;
+          const cx = (ev.clientX - b.left) / sc;
+          const cy = (ev.clientY - b.top) / sc;
+          const zs = computeZoomState(plan, ve.t);
+          let x = cx;
+          let y = cy;
+          if (zs.zoom > 1.0001) {
+            x = zs.ax + (cx - zs.ax) / zs.zoom;
+            y = zs.ay + (cy - zs.ay) / zs.zoom;
+          }
+          const prog = plan.ease(Math.min(1, Math.max(0, ve.t / plan.duration)));
+          const winTop = plan.topPad - prog * plan.D;
+          const fx = Math.min(1, Math.max(0, (x - plan.winX) / plan.winW));
+          const fy = Math.min(1, Math.max(0, (y - winTop) / plan.winH));
+          moved = true;
+          raw.fx = Math.round(fx * 1000) / 1000;
+          raw.fy = Math.round(fy * 1000) / 1000;
+          delete raw.f;
+          liveVideoUpdate();
+        };
+        const up = () => {
+          window.removeEventListener('pointermove', move);
+          window.removeEventListener('pointerup', up);
+          if (moved) {
+            persist();
+          }
+          liveVideoUpdate();
+          refreshControls();
+        };
+        window.addEventListener('pointermove', move);
+        window.addEventListener('pointerup', up);
+      });
+      ui.veZoomLayer.appendChild(marker);
+    });
+    positionZoomOverlay();
+  }
+
+  function onVideoZoomLayerClick(e) {
+    if (!ve.ready || !ve.plan || !ve.windowCanvas) return;
+    if (e.target.closest && e.target.closest('.zoom-marker')) return;
+    const pts = state.settings.zoomPoints || (state.settings.zoomPoints = []);
+    if (pts.length >= 8) return;
+    const plan = ve.plan;
+    const b = ui.videoCanvas.getBoundingClientRect();
+    const sc = b.width / plan.dims.w;
+    if (!sc) return;
+    const cx = (e.clientX - b.left) / sc;
+    const cy = (e.clientY - b.top) / sc;
+    const zs = computeZoomState(plan, ve.t);
+    let x = cx;
+    let y = cy;
+    if (zs.zoom > 1.0001) {
+      x = zs.ax + (cx - zs.ax) / zs.zoom;
+      y = zs.ay + (cy - zs.ay) / zs.zoom;
+    }
+    const prog = plan.ease(Math.min(1, Math.max(0, ve.t / plan.duration)));
+    const winTop = plan.topPad - prog * plan.D;
+    const fx = (x - plan.winX) / plan.winW;
+    const fy = (y - winTop) / plan.winH;
+    if (fx < -0.02 || fx > 1.02 || fy < -0.02 || fy > 1.02) return;
+    const dur = roundTo(clampNum(plan.duration * 0.3, 1.2, 3.0), 0.1);
+    const start = roundTo(clampNum(ve.t - dur * 0.5, 0, Math.max(0, plan.duration - dur)), 0.1);
+    pts.push({
+      fx: Math.round(clampNum(fx, 0, 1) * 1000) / 1000,
+      fy: Math.round(clampNum(fy, 0, 1) * 1000) / 1000,
+      zoom: 1.8,
+      dir: 'in',
+      start,
+      dur
+    });
+    selectedZoom = pts.length - 1;
+    persist();
+    liveVideoUpdate();
+    refreshControls();
+    updateStudioInfo();
+  }
+
+  function liveVideoUpdate() {
+    if (!ve.ready || !ve.windowCanvas || state.settings.kind !== 'video') return;
+    clampTrimState();
+    const dims = videoDims();
+    if (ui.videoCanvas.width !== dims.w || ui.videoCanvas.height !== dims.h) {
+      ui.videoCanvas.width = dims.w;
+      ui.videoCanvas.height = dims.h;
+    }
+    ve.plan = buildVideoPlan(ui.videoCanvas, ve.windowCanvas, ve.bgImg);
+    const tr = ve.plan.trim;
+    if (ve.t < 0) ve.t = 0;
+    if (ve.t > ve.plan.duration) ve.t = ve.plan.duration;
+    if (ve.playing && (ve.t < tr.start || ve.t > tr.end)) {
+      stopPlayback();
+      ve.t = tr.start;
+    }
+    fitVideoCanvas();
+    buildZoomOverlay();
+    drawNow();
+    syncTimelineVisuals();
+  }
+
+  async function refreshVideoStage() {
+    if (!ui.videoEditor || ui.videoEditor.classList.contains('hidden')) return;
+    if (!ve.ready || !ve.windowCanvas || state.settings.kind !== 'video') {
+      buildZoomOverlay();
+      updateStudioInfo();
+      return;
+    }
+    const s = state.settings;
+    const bgKey = s.bgType === 'image' ? 'image:' + (s.imageId || '') : s.bgType;
+    if (bgKey !== ve.bgKey) {
+      ve.bgKey = bgKey;
+      ve.bgImg = null;
+      if (s.bgType === 'image' && s.imageId) {
+        const bg = backgrounds.find((b) => b.id === s.imageId);
+        if (bg) {
+          try {
+            ve.bgImg = await loadImageElement(bg.dataUrl);
+          } catch (_) {
+            ve.bgImg = null;
+          }
+        }
+        if (ve.bgKey !== bgKey) return;
+      }
+    }
+    liveVideoUpdate();
+    renderTimeline();
+    updateStudioInfo();
   }
 
   function updateRecordProgress(elapsed, total) {
     const pct = Math.min(100, Math.round((elapsed / total) * 100));
     ui.recordFill.style.width = pct + '%';
     ui.captureText.textContent =
-      'Grabando video\u2026 ' + Math.min(elapsed, total).toFixed(1) + ' s / ' + total + ' s';
+      'Grabando video\u2026 ' + Math.min(elapsed, total).toFixed(1) + ' s / ' + total.toFixed(1) + ' s';
   }
 
-  async function startVideo() {
+  async function generateVideoPreview() {
     if (capturing || !studioBuilt) return;
     const fmt = currentFormat();
     if (!fmt) return;
-    const s = state.settings;
-
     capturing = true;
-    recordingCanceled = false;
-    currentRecorder = null;
+    stopPlayback();
     ui.studioSave.disabled = true;
     ui.studio.classList.add('hidden');
     ui.captureView.classList.remove('hidden');
     ui.captureView.classList.add('video-mode');
-    ui.captureClose.classList.add('hidden');
     ui.captureStage.innerHTML = '';
     resetCapturePill();
+    ui.recordTrack.classList.add('hidden');
+    ui.captureClose.classList.add('hidden');
+    showCapturePill('Generando vista previa del video\u2026', false);
+    try {
+      await nextFrames();
+      const wc = await renderWindowCanvas();
+      stopPlayback();
+      ve.windowCanvas = wc;
+      ve.bgImg = null;
+      ve.bgKey = null;
+      ve.plan = null;
+      ve.ready = true;
+      ve.text = editorEl.value;
+      ve.t = 0;
+      ui.captureStage.innerHTML = '';
+      ui.captureView.classList.add('hidden');
+      ui.captureView.classList.remove('video-mode');
+      ui.studio.classList.remove('hidden');
+      capturing = false;
+      btnImage.disabled = false;
+      refreshControls();
+      rebuildPreview();
+      updateStudioInfo();
+    } catch (err) {
+      capturing = false;
+      btnImage.disabled = false;
+      ui.studioSave.disabled = false;
+      showCapturePill('Error: ' + String(err && err.message ? err.message : err), true);
+    }
+  }
+
+  async function startVideo() {
+    if (capturing || !studioBuilt) return;
+    if (!ve.ready || !ve.windowCanvas) {
+      generateVideoPreview();
+      return;
+    }
+    const fmt = currentFormat();
+    if (!fmt) return;
+    const s = state.settings;
+    capturing = true;
+    recordingCanceled = false;
+    currentRecorder = null;
+    stopPlayback();
+    ui.studioSave.disabled = true;
+    resetCapturePill();
+    ui.studio.classList.add('hidden');
+    ui.captureView.classList.remove('hidden');
+    ui.captureView.classList.add('video-mode');
+    ui.captureClose.classList.add('hidden');
     ui.capturePill.classList.add('recording');
     ui.recordTrack.classList.remove('hidden');
     showCapturePill('Preparando video\u2026', false);
 
+    const canvas = ui.videoCanvas;
+    ui.captureStage.appendChild(canvas);
     try {
-      const windowCanvas = await renderWindowCanvas();
-
-      let bgImg = null;
-      if (s.bgType === 'image' && s.imageId) {
-        const bg = backgrounds.find((b) => b.id === s.imageId);
-        if (bg) bgImg = await loadImageElement(bg.dataUrl);
-      }
-
       const dims = videoDims();
-      const out = document.createElement('canvas');
-      out.id = 'video-preview';
-      out.width = dims.w;
-      out.height = dims.h;
-      ui.captureStage.appendChild(out);
-      const ctx = out.getContext('2d');
-
-      const plan = buildVideoPlan(out, windowCanvas, bgImg);
-      drawVideoFrame(ctx, plan, 0);
+      if (canvas.width !== dims.w || canvas.height !== dims.h) {
+        canvas.width = dims.w;
+        canvas.height = dims.h;
+      }
+      const plan = buildVideoPlan(canvas, ve.windowCanvas, ve.bgImg);
+      const trimStart = plan.trim.start;
+      const outDur = Math.max(0.2, plan.trim.end - plan.trim.start);
+      const ctx = canvas.getContext('2d');
+      drawVideoFrame(ctx, plan, trimStart);
       await nextFrames();
 
-      const stream = out.captureStream(plan.fps);
+      const stream = canvas.captureStream(plan.fps);
       let recorder;
       try {
         recorder = new MediaRecorder(stream, {
@@ -1611,7 +2593,7 @@
       recorder.start(200);
       const startedAt = performance.now();
       ui.captureClose.textContent = 'Cancelar';
-      showCapturePill('Grabando video\u2026 0.0 s / ' + plan.duration + ' s', true);
+      showCapturePill('Grabando video\u2026 0.0 s / ' + outDur.toFixed(1) + ' s', true);
 
       await new Promise((resolve) => {
         const tick = () => {
@@ -1620,14 +2602,14 @@
             return;
           }
           const elapsed = (performance.now() - startedAt) / 1000;
-          if (elapsed >= plan.duration) {
-            drawVideoFrame(ctx, plan, plan.duration);
-            updateRecordProgress(plan.duration, plan.duration);
+          if (elapsed >= outDur) {
+            drawVideoFrame(ctx, plan, plan.trim.end);
+            updateRecordProgress(outDur, outDur);
             resolve();
             return;
           }
-          drawVideoFrame(ctx, plan, elapsed);
-          updateRecordProgress(elapsed, plan.duration);
+          drawVideoFrame(ctx, plan, trimStart + elapsed);
+          updateRecordProgress(elapsed, outDur);
           requestAnimationFrame(tick);
         };
         requestAnimationFrame(tick);
@@ -1651,7 +2633,7 @@
       let blob = new Blob(chunks, { type: fmt.mime.split(';')[0] });
       if (fmt.ext === 'webm' && typeof window.ysFixWebmDuration === 'function') {
         try {
-          blob = await window.ysFixWebmDuration(blob, Math.round(plan.duration * 1000));
+          blob = await window.ysFixWebmDuration(blob, Math.round(outDur * 1000));
         } catch (_) {}
       }
       const buf = await blob.arrayBuffer();

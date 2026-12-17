@@ -24,7 +24,7 @@
 | 🔁 **Vista / Edición en la misma pestaña** | Renderiza el Markdown con GFM, sanitiza el HTML y te deja editar y guardar sin salir del editor. `Ctrl/Cmd+Alt+E` alterna, `Ctrl/Cmd+S` guarda. |
 | 📸 **Estudio de imagen** | Captura como ventana estilo VS Code (sin Explorer), documento completo o recorte libre. Exporta PNG en alta resolución. |
 | 🎨 **Fondos a tu gusto** | Color sólido, gradiente de 2–3 colores con ángulo y 6 presets, o **14 fondos incluidos**. |
-| 🎬 **Video de scroll** | Convierte el README completo en un video vertical u horizontal con scroll suave, fondo animado y **puntos de zoom** ajustables. |
+| 🎬 **Editor de video** | Genera un video de scroll, reprodúcelo, recórtalo, mueve/ajusta los zooms en la línea de tiempo y aplica filtros antes de exportar. |
 | 💾 **Todo local** | Sin cuentas, sin servidores, sin subir nada. La extensión es 100% cliente dentro de VS Code. |
 
 ---
@@ -37,7 +37,7 @@
 2. Instálalo:
 
 ```bash
-code --install-extension md-toggle-viewer-0.6.0.vsix
+code --install-extension md-toggle-viewer-0.7.0.vsix
 ```
 
 O en VS Code: **Extensiones → `…` → Install from VSIX…**
@@ -50,7 +50,7 @@ O en VS Code: **Extensiones → `…` → Install from VSIX…**
 git clone https://github.com/JUXCHXX/md-toggle-viewer.git
 cd md-toggle-viewer
 npx --yes @vscode/vsce package
-code --install-extension md-toggle-viewer-0.6.0.vsix
+code --install-extension md-toggle-viewer-0.7.0.vsix
 ```
 
 > Requiere VS Code `1.90+`. La generación de video usa `MediaRecorder` del webview (Chromium integrado de VS Code).
@@ -71,10 +71,10 @@ code --install-extension md-toggle-viewer-0.6.0.vsix
 <img src="docs/estudio-imagen.png" alt="Estudio de imagen" width="820" />
 </div>
 
-El Estudio se organiza con una barra lateral (**Escena**, **Colores**, **Zoom**), vista previa en vivo y línea de tiempo en video.
+El Estudio se organiza con una barra lateral (**Escena**, **Colores**, **Zoom**, **Filtros** en modo video), vista previa en vivo y, en video, un editor con línea de tiempo para recortar y ajustar zooms.
 
 - **Captura**
-  - `Ventana`: el documento en una ventana estilo VS Code sin Explorer, con semáforo, pestaña y barra Vista/Edición.
+  - `Ventana`: el documento en una ventana estilo VS Code sin Explorer, con semáforo, pestaña y barra Vista/Edición (esquinas redondeadas).
   - `Completo`: todo el contenido en una sola imagen.
   - `Recorte`: arrastra un recuadro sobre la vista previa y exporta solo esa zona.
 - **Fondo**
@@ -91,34 +91,38 @@ El Estudio se organiza con una barra lateral (**Escena**, **Colores**, **Zoom**)
 
 ---
 
-## 🎬 Video de scroll
+## 🎬 Editor de video
 
 <div align="center">
 <img src="docs/video-frame.jpg" alt="Frame de video con scroll y fondo" width="360" />
-<img src="docs/video-zoom.jpg" alt="Frame de video con zoom en el punto marcado" width="360" />
+<img src="docs/video-zoom.jpg" alt="Frame de video con zoom y filtro" width="360" />
 </div>
 
-El Estudio tiene una barra lateral con **Escena** (Imagen / Video y su formato), **Colores** (fondo) y **Zoom** (puntos), una vista previa central y, en video, la línea de tiempo abajo.
+El flujo ahora es de **editor**: primero generas la vista previa y luego la editas antes de exportar.
+
+1. **Generar video**: crea la vista previa editable (no guarda archivo todavía).
+2. **Reproducir / previsualizar**: play/pausa y cabezal para revisar el resultado.
+3. **Recortar**: arrastra los manejadores amarillos de inicio/fin en la línea de tiempo.
+4. **Editar zooms**: haz clic sobre la ventana para añadir un zoom en ese punto y momento; arrastra el círculo para moverlo; en la línea de tiempo arrastra el bloque para cambiar *cuándo* ocurre y estira sus bordes para cambiar su *duración*. En el panel Zoom ajustas tiempo, duración, intensidad (1.2×–2.6×) y dirección (Acercar/Alejar), con transiciones suaves.
+5. **Duración total**: cámbiala desde la línea de tiempo o desde Escena (2–60 s).
+6. **Filtros**: presets (Original, Vívido, Cine, Cálido, Frío, B/N, Vintage, Sueño, Limpio) y ajustes manuales de brillo, contraste, saturación, sepia, tono, desenfoque y viñeta.
+7. **Exportar video**: graba solo el tramo recortado y guarda el archivo.
+
+<div align="center">
+<img src="docs/estudio-zoom.png" alt="Panel de zoom con tiempo y duración" width="880" />
+<img src="docs/estudio-filtros.png" alt="Filtros de video" width="880" />
+</div>
 
 En **Escena → Video**:
 
 - **Formatos**: `9:16`, `16:9`, `4:5`, `1:1`, `3:4`.
 - **Calidad**: 720p, 1080p, 1440p (el lado corto; dimensiones siempre pares).
 - **FPS**: 24, 30 o 60.
-- **Duración**: de 5 a 40 segundos.
+- **Duración**: 2 a 60 s (editable también en la línea de tiempo).
 - **Formato de salida**: MP4 (H.264) o WebM (VP9) según lo soporte tu VS Code.
 - **Fondo**: el mismo color, gradiente o imagen del estudio. En video, las imágenes de fondo tienen un leve efecto *Ken Burns*.
-- **Puntos de zoom** (pestaña 🔍 Zoom o tarjetas de la línea de tiempo):
-  - Haz **clic sobre la vista previa** y aparece un **círculo numerado justo en ese punto** (hasta 8). Se puede **arrastrar** para moverlo.
-  - Elige **Acercar** (la cámara entra en ese punto) o **Alejar** (empieza cerca y se aleja con suavidad al llegar ahí).
-  - Ajusta la **intensidad** de cada punto entre `1.2×` y `2.6×`.
-  - El zoom se ancla **exactamente en el punto marcado**, con rampas suaves de entrada, mantenimiento y salida (curva *smootherstep*, 0.6–1.4 s), sin golpes. Si dos puntos coinciden, la cámara interpola el anclaje entre ambos.
-- **Línea de tiempo** inferior: una tarjeta por punto de zoom (azul = Acercar, gris = Alejar); clic para seleccionarlo.
-- El scroll usa una curva de suavizado (ease-in-out), así que empieza y termina despacio.
-- El video se graba en tiempo real: una duración de 12 s tarda ~12 s en generarse.
-- Se guarda como `<archivo>-scroll.mp4` o `<archivo>-scroll.webm`.
 
-> Nota: los videos se generan con `canvas.captureStream` + `MediaRecorder`. La grabación ocurre en el webview de VS Code; no cierres el Estudio mientras se graba. `Esc` o **Cancelar** detiene la grabación.
+> Nota: la exportación usa `canvas.captureStream` + `MediaRecorder` y ocurre en tiempo real (un recorte de 8 s tarda ~8 s). No cierres el Estudio mientras se exporta. `Esc` o **Cancelar** detiene la exportación.
 
 ---
 
