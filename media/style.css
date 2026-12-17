@@ -25,6 +25,7 @@ body {
 
 /* ---------- Theme (light/dark toggle) ---------- */
 body[data-theme="dark"] {
+  color-scheme: dark;
   --app-bg: #1e1f24;
   --app-fg: #d7dae0;
   --app-border: rgba(255,255,255,0.10);
@@ -65,6 +66,7 @@ body[data-theme="dark"] {
 }
 
 body[data-theme="light"] {
+  color-scheme: light;
   --app-bg: #f6f7fb;
   --app-fg: #1f2937;
   --app-border: rgba(0,0,0,0.10);
@@ -243,7 +245,7 @@ body[data-theme="light"] .switch button[aria-selected="true"] {
   min-width: 0;
   min-height: 0;
   overflow: hidden;
-  background: var(--editor-bg, var(--vscode-editor-background));
+  background: var(--editor-bg, var(--vscode-editor-background)) !important;
 }
 
 #editor-highlight,
@@ -269,8 +271,8 @@ body[data-theme="light"] .switch button[aria-selected="true"] {
   inset: 0;
   pointer-events: none;
   overflow: auto;
-  color: var(--editor-fg, var(--vscode-editor-foreground));
-  background: transparent;
+  color: var(--editor-fg, var(--vscode-editor-foreground)) !important;
+  background: transparent !important;
   scrollbar-width: none;
 }
 #editor-highlight::-webkit-scrollbar { display: none; }
@@ -280,6 +282,8 @@ body[data-theme="light"] .switch button[aria-selected="true"] {
   min-height: 100%;
   font: inherit;
   white-space: inherit;
+  color: inherit !important;
+  background: transparent !important;
 }
 
 #editor {
@@ -289,11 +293,13 @@ body[data-theme="light"] .switch button[aria-selected="true"] {
   height: 100%;
   resize: none;
   overflow: auto;
-  background: transparent;
-  color: transparent;
-  -webkit-text-fill-color: transparent;
-  caret-color: var(--editor-caret, var(--vscode-editorCursor-foreground, #fff));
+  background: transparent !important;
+  color: transparent !important;
+  -webkit-text-fill-color: transparent !important;
+  caret-color: var(--editor-caret, var(--vscode-editorCursor-foreground, #fff)) !important;
+  z-index: 2;
 }
+#editor-highlight { z-index: 1; }
 
 #editor::selection {
   background: var(--editor-selection, var(--vscode-editor-selectionBackground, rgba(128, 128, 128, 0.35)));

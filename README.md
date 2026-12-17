@@ -38,7 +38,7 @@
 2. Instálalo:
 
 ```bash
-code --install-extension md-toggle-viewer-0.7.1.vsix
+code --install-extension md-toggle-viewer-0.7.2.vsix
 ```
 
 O en VS Code: **Extensiones → `…` → Install from VSIX…**
@@ -51,7 +51,7 @@ O en VS Code: **Extensiones → `…` → Install from VSIX…**
 git clone https://github.com/JUXCHXX/md-toggle-viewer.git
 cd md-toggle-viewer
 npx --yes @vscode/vsce package
-code --install-extension md-toggle-viewer-0.7.1.vsix
+code --install-extension md-toggle-viewer-0.7.2.vsix
 ```
 
 > Requiere VS Code `1.90+`. La generación de video usa `MediaRecorder` del webview (Chromium integrado de VS Code).
